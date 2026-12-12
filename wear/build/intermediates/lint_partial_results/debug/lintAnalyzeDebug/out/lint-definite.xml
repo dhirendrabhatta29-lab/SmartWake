@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<incidents format="6" by="lint 8.7.3" type="incidents">
+
+    <incident
+        id="ObsoleteSdkInt"
+        severity="warning"
+        message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 30. Merge all the resources in this folder into `mipmap-anydpi`.">
+        <fix-data file="${:wear*debug*MAIN*sourceProvider*0*resDir*0}/mipmap-anydpi-v26" folderName="mipmap-anydpi" requiresApi="30"/>
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*resDir*0}/mipmap-anydpi-v26"/>
+    </incident>
+
+    <incident
+        id="WearRecents"
+        severity="warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`">
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/AlarmReceiver.kt"
+            line="32"
+            column="28"
+            startOffset="1334"
+            endLine="32"
+            endColumn="50"
+            endOffset="1356"/>
+    </incident>
+
+    <incident
+        id="WearRecents"
+        severity="warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`">
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/AlarmReceiver.kt"
+            line="32"
+            column="28"
+            startOffset="1334"
+            endLine="32"
+            endColumn="50"
+            endOffset="1356"/>
+    </incident>
+
+    <incident
+        id="WearRecents"
+        severity="warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`">
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/AlarmReceiver.kt"
+            line="32"
+            column="61"
+            startOffset="1367"
+            endLine="32"
+            endColumn="84"
+            endOffset="1390"/>
+    </incident>
+
+    <incident
+        id="WearRecents"
+        severity="warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`">
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/AlarmReceiver.kt"
+            line="32"
+            column="61"
+            startOffset="1367"
+            endLine="32"
+            endColumn="84"
+            endOffset="1390"/>
+    </incident>
+
+    <incident
+        id="WearRecents"
+        severity="warning"
+        message="In addition to `excludeFromRecents`, set `noHistory` flag to avoid showing this activity in recents">
+        <fix-attribute
+            description="Set noHistory"
+            namespace="http://schemas.android.com/apk/res/android"
+            attribute="noHistory"
+            value="true"/>
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*manifest*0}"
+            line="40"
+            column="9"
+            startOffset="1780"
+            endLine="46"
+            endColumn="43"
+            endOffset="2049"/>
+    </incident>
+
+    <incident
+        id="WearRecents"
+        severity="warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`">
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/SmartWakeService.kt"
+            line="93"
+            column="28"
+            startOffset="3557"
+            endLine="93"
+            endColumn="50"
+            endOffset="3579"/>
+    </incident>
+
+    <incident
+        id="WearRecents"
+        severity="warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`">
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/SmartWakeService.kt"
+            line="93"
+            column="28"
+            startOffset="3557"
+            endLine="93"
+            endColumn="50"
+            endOffset="3579"/>
+    </incident>
+
+    <incident
+        id="WearRecents"
+        severity="warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`">
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/SmartWakeService.kt"
+            line="93"
+            column="61"
+            startOffset="3590"
+            endLine="93"
+            endColumn="84"
+            endOffset="3613"/>
+    </incident>
+
+    <incident
+        id="WearRecents"
+        severity="warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`">
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/SmartWakeService.kt"
+            line="93"
+            column="61"
+            startOffset="3590"
+            endLine="93"
+            endColumn="84"
+            endOffset="3613"/>
+    </incident>
+
+</incidents>

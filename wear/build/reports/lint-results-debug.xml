@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 8.7.3">
+
+    <issue
+        id="ObsoleteSdkInt"
+        severity="Warning"
+        message="This folder configuration (`v26`) is unnecessary; `minSdkVersion` is 30. Merge all the resources in this folder into `mipmap-anydpi`."
+        category="Performance"
+        priority="6"
+        summary="Obsolete SDK_INT Version Check"
+        explanation="This check flags version checks that are not necessary, because the `minSdkVersion` (or surrounding known API level) is already at least as high as the version checked for.&#xA;&#xA;Similarly, it also looks for resources in `-vNN` folders, such as `values-v14` where the version qualifier is less than or equal to the `minSdkVersion`, where the contents should be merged into the best folder.">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\res\mipmap-anydpi-v26"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        severity="Warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`"
+        category="Usability"
+        priority="5"
+        summary="Wear OS: Recents and app resume"
+        explanation="In recents, correctly represent your app&apos;s activities, consistent with device implementation."
+        url="https://developer.android.com/training/wearables/apps/launcher"
+        urls="https://developer.android.com/training/wearables/apps/launcher"
+        errorLine1="            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\AlarmReceiver.kt"
+            line="32"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        severity="Warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`"
+        category="Usability"
+        priority="5"
+        summary="Wear OS: Recents and app resume"
+        explanation="In recents, correctly represent your app&apos;s activities, consistent with device implementation."
+        url="https://developer.android.com/training/wearables/apps/launcher"
+        urls="https://developer.android.com/training/wearables/apps/launcher"
+        errorLine1="            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\AlarmReceiver.kt"
+            line="32"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        severity="Warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`"
+        category="Usability"
+        priority="5"
+        summary="Wear OS: Recents and app resume"
+        explanation="In recents, correctly represent your app&apos;s activities, consistent with device implementation."
+        url="https://developer.android.com/training/wearables/apps/launcher"
+        urls="https://developer.android.com/training/wearables/apps/launcher"
+        errorLine1="            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\AlarmReceiver.kt"
+            line="32"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        severity="Warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`"
+        category="Usability"
+        priority="5"
+        summary="Wear OS: Recents and app resume"
+        explanation="In recents, correctly represent your app&apos;s activities, consistent with device implementation."
+        url="https://developer.android.com/training/wearables/apps/launcher"
+        urls="https://developer.android.com/training/wearables/apps/launcher"
+        errorLine1="            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\AlarmReceiver.kt"
+            line="32"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        severity="Warning"
+        message="In addition to `excludeFromRecents`, set `noHistory` flag to avoid showing this activity in recents"
+        category="Usability"
+        priority="5"
+        summary="Wear OS: Recents and app resume"
+        explanation="In recents, correctly represent your app&apos;s activities, consistent with device implementation."
+        url="https://developer.android.com/training/wearables/apps/launcher"
+        urls="https://developer.android.com/training/wearables/apps/launcher"
+        errorLine1="        &lt;activity"
+        errorLine2="        ^">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\AndroidManifest.xml"
+            line="40"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        severity="Warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`"
+        category="Usability"
+        priority="5"
+        summary="Wear OS: Recents and app resume"
+        explanation="In recents, correctly represent your app&apos;s activities, consistent with device implementation."
+        url="https://developer.android.com/training/wearables/apps/launcher"
+        urls="https://developer.android.com/training/wearables/apps/launcher"
+        errorLine1="            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\SmartWakeService.kt"
+            line="93"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        severity="Warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`"
+        category="Usability"
+        priority="5"
+        summary="Wear OS: Recents and app resume"
+        explanation="In recents, correctly represent your app&apos;s activities, consistent with device implementation."
+        url="https://developer.android.com/training/wearables/apps/launcher"
+        urls="https://developer.android.com/training/wearables/apps/launcher"
+        errorLine1="            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\SmartWakeService.kt"
+            line="93"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        severity="Warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`"
+        category="Usability"
+        priority="5"
+        summary="Wear OS: Recents and app resume"
+        explanation="In recents, correctly represent your app&apos;s activities, consistent with device implementation."
+        url="https://developer.android.com/training/wearables/apps/launcher"
+        urls="https://developer.android.com/training/wearables/apps/launcher"
+        errorLine1="            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\SmartWakeService.kt"
+            line="93"
+            column="61"/>
+    </issue>
+
+    <issue
+        id="WearRecents"
+        severity="Warning"
+        message="Avoid using `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_CLEAR_TOP`"
+        category="Usability"
+        priority="5"
+        summary="Wear OS: Recents and app resume"
+        explanation="In recents, correctly represent your app&apos;s activities, consistent with device implementation."
+        url="https://developer.android.com/training/wearables/apps/launcher"
+        urls="https://developer.android.com/training/wearables/apps/launcher"
+        errorLine1="            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP"
+        errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\SmartWakeService.kt"
+            line="93"
+            column="61"/>
+    </issue>
+
+</issues>

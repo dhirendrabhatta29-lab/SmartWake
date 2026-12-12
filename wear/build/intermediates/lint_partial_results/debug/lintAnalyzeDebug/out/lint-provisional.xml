@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<incidents format="6" by="lint 8.7.3" type="conditional_incidents">
+
+    <incident
+        id="ExactAlarm"
+        severity="error"
+        message="`USE_EXACT_ALARM` can only be used when targeting API level 33 or higher">
+        <location
+            file="${:wear*debug*MAIN*sourceProvider*0*manifest*0}"
+            line="11"
+            column="36"
+            startOffset="602"
+            endLine="11"
+            endColumn="70"
+            endOffset="636"/>
+        <map>
+            <condition targetLT="33"/>
+        </map>
+    </incident>
+
+</incidents>

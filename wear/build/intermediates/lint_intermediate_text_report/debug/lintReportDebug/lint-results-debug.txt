@@ -1,0 +1,46 @@
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\res\mipmap-anydpi-v26: Warning: This folder configuration (v26) is unnecessary; minSdkVersion is 30. Merge all the resources in this folder into mipmap-anydpi. [ObsoleteSdkInt]
+
+   Explanation for issues of type "ObsoleteSdkInt":
+   This check flags version checks that are not necessary, because the
+   minSdkVersion (or surrounding known API level) is already at least as high
+   as the version checked for.
+
+   Similarly, it also looks for resources in -vNN folders, such as values-v14
+   where the version qualifier is less than or equal to the minSdkVersion,
+   where the contents should be merged into the best folder.
+
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\AlarmReceiver.kt:32: Warning: Avoid using FLAG_ACTIVITY_NEW_TASK and FLAG_ACTIVITY_CLEAR_TOP [WearRecents]
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                           ~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\AlarmReceiver.kt:32: Warning: Avoid using FLAG_ACTIVITY_NEW_TASK and FLAG_ACTIVITY_CLEAR_TOP [WearRecents]
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                           ~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\AlarmReceiver.kt:32: Warning: Avoid using FLAG_ACTIVITY_NEW_TASK and FLAG_ACTIVITY_CLEAR_TOP [WearRecents]
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                                            ~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\AlarmReceiver.kt:32: Warning: Avoid using FLAG_ACTIVITY_NEW_TASK and FLAG_ACTIVITY_CLEAR_TOP [WearRecents]
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                                            ~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\AndroidManifest.xml:40: Warning: In addition to excludeFromRecents, set noHistory flag to avoid showing this activity in recents [WearRecents]
+        <activity
+        ^
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\SmartWakeService.kt:93: Warning: Avoid using FLAG_ACTIVITY_NEW_TASK and FLAG_ACTIVITY_CLEAR_TOP [WearRecents]
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                           ~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\SmartWakeService.kt:93: Warning: Avoid using FLAG_ACTIVITY_NEW_TASK and FLAG_ACTIVITY_CLEAR_TOP [WearRecents]
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                           ~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\SmartWakeService.kt:93: Warning: Avoid using FLAG_ACTIVITY_NEW_TASK and FLAG_ACTIVITY_CLEAR_TOP [WearRecents]
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                                            ~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\dhire\OneDrive\Desktop\SmartWake\wear\src\main\java\com\smartwake\app\SmartWakeService.kt:93: Warning: Avoid using FLAG_ACTIVITY_NEW_TASK and FLAG_ACTIVITY_CLEAR_TOP [WearRecents]
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                                            ~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "WearRecents":
+   In recents, correctly represent your app's activities, consistent with
+   device implementation.
+
+   https://developer.android.com/training/wearables/apps/launcher
+
+0 errors, 10 warnings

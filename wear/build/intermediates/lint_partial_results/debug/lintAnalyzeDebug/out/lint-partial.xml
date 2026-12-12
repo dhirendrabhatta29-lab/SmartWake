@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<incidents format="6" by="lint 8.7.3" type="partial_results">
+    <map id="ScheduleExactAlarm">
+        <location id="0"
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/AlarmScheduler.kt"
+            line="48"
+            column="9"
+            startOffset="1841"
+            endLine="48"
+            endColumn="92"
+            endOffset="1924"/>
+        <location id="1"
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/AlarmScheduler.kt"
+            line="51"
+            column="9"
+            startOffset="2018"
+            endLine="51"
+            endColumn="88"
+            endOffset="2097"/>
+        <location id="2"
+            file="${:wear*debug*MAIN*sourceProvider*0*javaDir*0}/com/smartwake/app/AlarmScheduler.kt"
+            line="60"
+            column="9"
+            startOffset="2413"
+            endLine="60"
+            endColumn="73"
+            endOffset="2477"/>
+    </map>
+    <map id="UnsafeIntentLaunch">
+            <map id="unprotected">
+                <entry
+                    name="com.smartwake.app.MainActivity"
+                    boolean="true"/>
+            </map>
+    </map>
+    <map id="UnusedResources">
+        <entry
+            name="model"
+            string="drawable[ic_launcher_background(U),ic_launcher_background_1(R),ic_launcher_background_2(R),ic_launcher_foreground(U),ic_launcher_foreground_1(R),ic_launcher_foreground_2(R),ic_launcher_foreground_3(R),ic_launcher_monochrome(U)],mipmap[ic_launcher(U),ic_launcher_round(U)];0^1^2,3^4^5^6,8^0^3^7,9^0^3^7;;;"/>
+    </map>
+
+</incidents>
