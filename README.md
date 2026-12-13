@@ -113,26 +113,6 @@ SmartWake/
 
 4. Grant requested permissions on each device (`BODY_SENSORS` / heart rate, notifications, exact alarms, and full-screen intents where applicable).
 
-## Pushing to GitHub
+## License
 
-From the `SmartWake` project root in your terminal:
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: SmartWake Wear OS & Android companion app"
-git branch -M main
-git remote add origin https://github.com/<your-username>/SmartWake.git
-git push -u origin main
-```
-
-## Notes & Limitations
-
-* Wrist-based motion and heart rate estimate light-sleep transitions rather than clinical EEG sleep stages; watch strap fit and overnight movement affect sensitivity.
-
-* The phone dead-watch failsafe requires the phone to remain powered on and able to trigger alarms/notifications.
-
-## License & Third-Party Notices
-
-* **Project License:** Licensed under the **MIT License** (add a `LICENSE` file in the repository root if distributing publicly).
-* **Third-Party Libraries & Platform SDKs:** Built with Kotlin, Jetpack Compose, Wear Compose, AndroidX, Google Play Services Wearable (`play-services-wearable`), and `kotlinx-serialization-json`, each governed by its respective open-source or SDK license terms.
+Licensed under the **MIT License**. See the [LICENSE.md](LICENSE.md) file for details.
