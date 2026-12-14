@@ -1,7 +1,7 @@
 package com.smartwake.app
 
+import android.content.Intent
 import android.os.Bundle
-import android.os.Vibrator
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,14 +24,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.lifecycleScope
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.smartwake.app.ui.FormattedTime
@@ -42,12 +46,9 @@ import com.smartwake.app.ui.IconStopCheck
 import com.smartwake.app.ui.SmartWakePalette
 import com.smartwake.app.ui.formatTimeForDevice
 import com.smartwake.shared.WakeTriggerReason
-import kotlinx.coroutines.launch
 import java.util.Calendar
 
 class AlarmRingingActivity : ComponentActivity() {
-    private var vibrator: Vibrator? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
@@ -64,18 +65,6 @@ class AlarmRingingActivity : ComponentActivity() {
         }
         val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, false)
 
-        if (!isTest) {
-            lifecycleScope.launch {
-                DataLayerSync.notifyAlarmFired(this@AlarmRingingActivity, System.currentTimeMillis())
-            }
-        }
-
-        vibrator = HapticPatterns.startAlarmVibration(
-            this,
-            cfg.vibrationPattern,
-            cfg.vibrationIntensity
-        )
-
         val now = Calendar.getInstance()
         val formatted = formatTimeForDevice(
             this,
@@ -85,26 +74,25 @@ class AlarmRingingActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
+                val ringing by AlarmRingingService.isRinging.collectAsState()
+                var sawRinging by remember { mutableStateOf(ringing) }
+                LaunchedEffect(ringing) {
+                    if (ringing) {
+                        sawRinging = true
+                    } else if (sawRinging) {
+                        finish()
+                    }
+                }
+
                 AlarmRingingScreen(
                     formatted = formatted,
                     subtitle = if (isTest) "${cfg.vibrationPattern.label} • ${cfg.vibrationIntensity.label}" else subtitle,
                     onSnooze = {
-                        stopHaptics()
-                        if (!isTest) AlarmScheduler.scheduleSnooze(this@AlarmRingingActivity, 5)
+                        sendServiceAction(AlarmRingingService.ACTION_SNOOZE, isTest)
                         finish()
                     },
                     onDismiss = {
-                        stopHaptics()
-                        if (!isTest) {
-                            // Keep alarm enabled by default — automatically reschedule for tomorrow
-                            val current = AlarmStorage.loadConfig(this@AlarmRingingActivity)
-                            if (current.enabled) {
-                                val next = AlarmScheduler.schedule(this@AlarmRingingActivity, current)
-                                lifecycleScope.launch {
-                                    DataLayerSync.syncAlarmConfig(this@AlarmRingingActivity, next)
-                                }
-                            }
-                        }
+                        sendServiceAction(AlarmRingingService.ACTION_DISMISS, isTest)
                         finish()
                     }
                 )
@@ -112,13 +100,12 @@ class AlarmRingingActivity : ComponentActivity() {
         }
     }
 
-    private fun stopHaptics() {
-        vibrator?.cancel()
-    }
-
-    override fun onDestroy() {
-        stopHaptics()
-        super.onDestroy()
+    private fun sendServiceAction(action: String, isTest: Boolean) {
+        val svc = Intent(this, AlarmRingingService::class.java).apply {
+            this.action = action
+            putExtra(AlarmRingingService.EXTRA_IS_TEST, isTest)
+        }
+        startService(svc)
     }
 
     companion object {

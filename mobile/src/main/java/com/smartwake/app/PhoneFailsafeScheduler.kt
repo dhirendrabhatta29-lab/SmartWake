@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.smartwake.shared.AlarmConfig
 
 object PhoneFailsafeScheduler {
@@ -24,14 +25,45 @@ object PhoneFailsafeScheduler {
         val triggerAt = config.targetEpochMillis + GRACE_DELAY_MS
         val am = context.getSystemService(AlarmManager::class.java)
         val pi = pendingIntent(context, ACTION_PHONE_FAILSAFE, REQ_FAILSAFE)
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, pi), pi)
+        scheduleExactOrAlarmClock(am, context, triggerAt, pi)
     }
 
     fun scheduleSnooze(context: Context, minutes: Int = 5) {
         val am = context.getSystemService(AlarmManager::class.java)
         val triggerAt = System.currentTimeMillis() + minutes * 60_000L
         val pi = pendingIntent(context, ACTION_PHONE_SNOOZE, REQ_SNOOZE)
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, pi), pi)
+        scheduleExactOrAlarmClock(am, context, triggerAt, pi)
+    }
+
+    fun canScheduleExact(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(AlarmManager::class.java)
+        return am.canScheduleExactAlarms()
+    }
+
+    private fun scheduleExactOrAlarmClock(
+        am: AlarmManager,
+        context: Context,
+        triggerAtMs: Long,
+        operation: PendingIntent
+    ) {
+        val showIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        runCatching {
+            if (canScheduleExact(context)) {
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMs, showIntent), operation)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, operation)
+            }
+        }.onFailure {
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, operation) }
+        }
     }
 
     fun cancelFailsafe(context: Context) {

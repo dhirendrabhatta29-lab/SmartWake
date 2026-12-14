@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.smartwake.shared.AlarmConfig
 import java.util.Calendar
 
@@ -45,10 +46,10 @@ object AlarmScheduler {
         val monitorStartMs = (targetMs - monitorLeadMs).coerceAtLeast(now + 2_000L)
 
         val monitorPi = pendingIntent(context, ACTION_START_MONITORING, REQ_MONITOR)
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(monitorStartMs, monitorPi), monitorPi)
+        scheduleExactOrAlarmClock(am, context, monitorStartMs, monitorPi)
 
         val deadlinePi = pendingIntent(context, ACTION_HARD_DEADLINE, REQ_DEADLINE)
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(targetMs, deadlinePi), deadlinePi)
+        scheduleExactOrAlarmClock(am, context, targetMs, deadlinePi)
 
         return updated
     }
@@ -57,7 +58,38 @@ object AlarmScheduler {
         val am = context.getSystemService(AlarmManager::class.java)
         val triggerAt = System.currentTimeMillis() + minutes * 60_000L
         val pi = pendingIntent(context, ACTION_SNOOZE_DEADLINE, REQ_SNOOZE)
-        am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, pi), pi)
+        scheduleExactOrAlarmClock(am, context, triggerAt, pi)
+    }
+
+    fun canScheduleExact(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(AlarmManager::class.java)
+        return am.canScheduleExactAlarms()
+    }
+
+    private fun scheduleExactOrAlarmClock(
+        am: AlarmManager,
+        context: Context,
+        triggerAtMs: Long,
+        operation: PendingIntent
+    ) {
+        val showIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        runCatching {
+            if (canScheduleExact(context)) {
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMs, showIntent), operation)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, operation)
+            }
+        }.onFailure {
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, operation) }
+        }
     }
 
     fun cancelAll(context: Context) {

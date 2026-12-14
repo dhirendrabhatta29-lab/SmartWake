@@ -1,17 +1,23 @@
 package com.smartwake.app
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.smartwake.shared.WakeSessionLog
 import com.smartwake.shared.WakeTriggerReason
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +28,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 class SmartWakeService : Service(), SensorEventListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -30,39 +38,99 @@ class SmartWakeService : Service(), SensorEventListener {
     private lateinit var classifier: LightSleepClassifier
     private var wakeLock: PowerManager.WakeLock? = null
     private var epochJob: Job? = null
+    private val hasTriggered = AtomicBoolean(false)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        isRunning.set(true)
         createChannel()
-        startForeground(NOTIF_ID, buildNotification())
+        startMonitoringForeground()
 
         val config = AlarmStorage.loadConfig(this)
-        val calibrationEndMs = config.targetEpochMillis - (config.windowMinutes * 60_000L)
-        classifier = LightSleepClassifier(config.sensitivity, calibrationEndMs)
+        val now = System.currentTimeMillis()
+
+        if (intent?.action == ACTION_TRIGGER_DEADLINE) {
+            if (!::classifier.isInitialized) {
+                classifier = LightSleepClassifier(config.sensitivity, now)
+            }
+            scope.launch {
+                saveLogAndTrigger(
+                    targetMs = config.targetEpochMillis,
+                    triggeredMs = now,
+                    reason = WakeTriggerReason.HARD_DEADLINE_FAILSAFE
+                )
+            }
+            return START_NOT_STICKY
+        }
+
+        if (!config.enabled || config.targetEpochMillis <= 0L) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (now >= config.targetEpochMillis) {
+            classifier = LightSleepClassifier(config.sensitivity, now)
+            scope.launch {
+                saveLogAndTrigger(
+                    targetMs = config.targetEpochMillis,
+                    triggeredMs = now,
+                    reason = WakeTriggerReason.HARD_DEADLINE_FAILSAFE
+                )
+            }
+            return START_NOT_STICKY
+        }
+
+        val rawCalibrationEnd = config.targetEpochMillis - (config.windowMinutes * 60_000L)
+        val effectiveCalibrationEnd = if (now >= rawCalibrationEnd) {
+            if (config.targetEpochMillis - now > 4 * 60_000L) now + 2 * 60_000L else now
+        } else {
+            rawCalibrationEnd
+        }
+        classifier = LightSleepClassifier(config.sensitivity, effectiveCalibrationEnd)
 
         val pm = getSystemService(PowerManager::class.java)
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SmartWake::MonitorLock").apply {
-            acquire((config.windowMinutes + AlarmScheduler.CALIBRATION_MINUTES + 5) * 60_000L)
+        if (wakeLock?.isHeld != true) {
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SmartWake::MonitorLock").apply {
+                acquire((config.windowMinutes + AlarmScheduler.CALIBRATION_MINUTES + 10) * 60_000L)
+            }
         }
 
         sensorManager = getSystemService(SensorManager::class.java)
         val accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val hr = sensorManager.getDefaultSensor(Sensor.TYPE_HEART_RATE)
 
+        sensorManager.unregisterListener(this)
         accel?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, 5_000_000)
+            runCatching {
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, 5_000_000)
+            }
         }
         hr?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, 5_000_000)
+            runCatching {
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, 5_000_000)
+            }
         }
 
         epochJob?.cancel()
         epochJob = scope.launch {
             while (isActive) {
                 delay(30_000L)
-                val now = System.currentTimeMillis()
-                val lightSleepFound = classifier.evaluateEpoch(now)
+                runCatching { sensorManager.flush(this@SmartWakeService) }
+                val tickNow = System.currentTimeMillis()
+                if (tickNow >= config.targetEpochMillis) {
+                    saveLogAndTrigger(
+                        targetMs = config.targetEpochMillis,
+                        triggeredMs = tickNow,
+                        reason = WakeTriggerReason.HARD_DEADLINE_FAILSAFE
+                    )
+                    break
+                }
+                val lightSleepFound = classifier.evaluateEpoch(tickNow)
                 if (lightSleepFound) {
-                    saveLogAndTrigger(config.targetEpochMillis, now, WakeTriggerReason.LIGHT_SLEEP_DETECTED)
+                    saveLogAndTrigger(
+                        targetMs = config.targetEpochMillis,
+                        triggeredMs = tickNow,
+                        reason = WakeTriggerReason.LIGHT_SLEEP_DETECTED
+                    )
                     break
                 }
             }
@@ -71,11 +139,36 @@ class SmartWakeService : Service(), SensorEventListener {
         return START_NOT_STICKY
     }
 
+    private fun startMonitoringForeground() {
+        val notification = buildNotification()
+        val hasBodySensors = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.BODY_SENSORS
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasActivityRec = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACTIVITY_RECOGNITION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val fgsType = if (hasBodySensors || hasActivityRec) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            }
+            ServiceCompat.startForeground(this, NOTIF_ID, notification, fgsType)
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
+    }
+
     private suspend fun saveLogAndTrigger(
         targetMs: Long,
         triggeredMs: Long,
         reason: WakeTriggerReason
     ) {
+        if (!hasTriggered.compareAndSet(false, true)) return
+
         val log = WakeSessionLog(
             sessionId = UUID.randomUUID().toString(),
             targetTimeMs = targetMs,
@@ -83,21 +176,27 @@ class SmartWakeService : Service(), SensorEventListener {
             triggerReason = reason,
             baselineHrBpm = classifier.baselineHrBpm,
             baselineMotion = classifier.baselineMotion,
-            epochs = classifier.history.toList()
+            epochs = classifier.snapshotHistory()
         )
         AlarmStorage.saveLastLog(this, log)
-        DataLayerSync.syncSessionLog(this, log)
-
         AlarmScheduler.cancelAll(this)
-        val ringIntent = Intent(this, AlarmRingingActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(AlarmRingingActivity.EXTRA_REASON, reason.name)
+
+        val ringServiceIntent = Intent(this, AlarmRingingService::class.java).apply {
+            action = AlarmRingingService.ACTION_START_RINGING
+            putExtra(AlarmRingingService.EXTRA_REASON, reason.name)
+            putExtra(AlarmRingingService.EXTRA_IS_TEST, false)
         }
-        startActivity(ringIntent)
+        ContextCompat.startForegroundService(this, ringServiceIntent)
+
+        withTimeoutOrNull(4_000L) {
+            DataLayerSync.syncSessionLog(this@SmartWakeService, log)
+        }
+
         stopSelf()
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        if (!::classifier.isInitialized) return
         when (event.sensor.type) {
             Sensor.TYPE_ACCELEROMETER -> classifier.onAccelerometer(event.values[0], event.values[1], event.values[2])
             Sensor.TYPE_HEART_RATE -> if (event.values.isNotEmpty()) classifier.onHeartRate(event.values[0])
@@ -107,6 +206,7 @@ class SmartWakeService : Service(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     override fun onDestroy() {
+        isRunning.set(false)
         epochJob?.cancel()
         if (::sensorManager.isInitialized) sensorManager.unregisterListener(this)
         wakeLock?.let { if (it.isHeld) it.release() }
@@ -125,12 +225,15 @@ class SmartWakeService : Service(), SensorEventListener {
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("SmartWake Active")
-            .setContentText("Monitoring for light sleep…")
+            .setContentText("Monitoring for light sleep...")
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setOngoing(true)
             .build()
 
     companion object {
+        const val ACTION_TRIGGER_DEADLINE = "com.smartwake.app.ACTION_TRIGGER_DEADLINE"
+        val isRunning = AtomicBoolean(false)
+
         private const val CHANNEL_ID = "smartwake_monitor"
         private const val NOTIF_ID = 42
     }

@@ -37,12 +37,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -108,8 +113,20 @@ fun SmartWakeWearApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(AlarmStorage.loadConfig(context)) }
-    val lastLog = remember { AlarmStorage.loadLastLog(context) }
+    var lastLog by remember { mutableStateOf(AlarmStorage.loadLastLog(context)) }
     var screen by remember { mutableStateOf(WearScreen.HOME) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                config = AlarmStorage.loadConfig(context)
+                lastLog = AlarmStorage.loadLastLog(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -133,7 +150,10 @@ fun SmartWakeWearApp() {
     }
 
     LaunchedEffect(Unit) {
-        val perms = mutableListOf(Manifest.permission.BODY_SENSORS)
+        val perms = mutableListOf(
+            Manifest.permission.BODY_SENSORS,
+            Manifest.permission.ACTIVITY_RECOGNITION
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -192,11 +212,12 @@ fun SmartWakeWearApp() {
                     config = config,
                     onEditSetting = { transform -> updateKeepingEnabled(transform) },
                     onTestAlarm = {
-                        val intent = Intent(context, AlarmRingingActivity::class.java).apply {
-                            putExtra(AlarmRingingActivity.EXTRA_REASON, WakeTriggerReason.LIGHT_SLEEP_DETECTED.name)
-                            putExtra(AlarmRingingActivity.EXTRA_IS_TEST, true)
+                        val intent = Intent(context, AlarmRingingService::class.java).apply {
+                            action = AlarmRingingService.ACTION_START_RINGING
+                            putExtra(AlarmRingingService.EXTRA_REASON, WakeTriggerReason.LIGHT_SLEEP_DETECTED.name)
+                            putExtra(AlarmRingingService.EXTRA_IS_TEST, true)
                         }
-                        context.startActivity(intent)
+                        ContextCompat.startForegroundService(context, intent)
                     },
                     onBack = { screen = WearScreen.HOME }
                 )
@@ -259,7 +280,7 @@ private fun HomeScreen(
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    text = if (config.enabled) "$startText â€“ $endText" else "${config.windowMinutes}m window",
+                    text = if (config.enabled) "$startText – $endText" else "${config.windowMinutes}m window",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (config.enabled) SmartWakePalette.AuroraTeal else SmartWakePalette.TextSecondary
@@ -690,7 +711,7 @@ private fun LastLogScreen(
                 }
 
                 Text(
-                    text = "Base HR ${log.baselineHrBpm.toInt()} bpm â€¢ ${log.epochs.size} epochs",
+                    text = "Base HR ${log.baselineHrBpm.toInt()} bpm • ${log.epochs.size} epochs",
                     fontSize = 10.sp,
                     color = SmartWakePalette.TextSecondary
                 )

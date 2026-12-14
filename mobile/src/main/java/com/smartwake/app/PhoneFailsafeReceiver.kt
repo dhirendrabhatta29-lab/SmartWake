@@ -3,29 +3,43 @@ package com.smartwake.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
 
 class PhoneFailsafeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED -> {
-                PhoneStorage.loadSyncedConfig(context)?.let {
-                    PhoneFailsafeScheduler.syncFromWatchConfig(context, it)
+        val pm = context.getSystemService(PowerManager::class.java)
+        val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SmartWake::PhoneReceiverLock").apply {
+            acquire(10_000L)
+        }
+        try {
+            when (intent.action) {
+                Intent.ACTION_BOOT_COMPLETED,
+                Intent.ACTION_MY_PACKAGE_REPLACED,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED -> {
+                    PhoneStorage.loadSyncedConfig(context)?.let {
+                        PhoneFailsafeScheduler.syncFromWatchConfig(context, it)
+                    }
+                }
+                PhoneFailsafeScheduler.ACTION_PHONE_FAILSAFE -> {
+                    launchPhoneAlarmService(context, isSnooze = false)
+                }
+                PhoneFailsafeScheduler.ACTION_PHONE_SNOOZE -> {
+                    launchPhoneAlarmService(context, isSnooze = true)
                 }
             }
-            PhoneFailsafeScheduler.ACTION_PHONE_FAILSAFE -> {
-                launchPhoneAlarm(context, isSnooze = false)
-            }
-            PhoneFailsafeScheduler.ACTION_PHONE_SNOOZE -> {
-                launchPhoneAlarm(context, isSnooze = true)
-            }
+        } finally {
+            if (wl.isHeld) wl.release()
         }
     }
 
-    private fun launchPhoneAlarm(context: Context, isSnooze: Boolean) {
-        val alarmIntent = Intent(context, PhoneAlarmActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(PhoneAlarmActivity.EXTRA_IS_SNOOZE, isSnooze)
+    private fun launchPhoneAlarmService(context: Context, isSnooze: Boolean) {
+        val alarmServiceIntent = Intent(context, PhoneAlarmService::class.java).apply {
+            action = PhoneAlarmService.ACTION_START_ALARM
+            putExtra(PhoneAlarmService.EXTRA_IS_TEST, false)
+            putExtra(PhoneAlarmService.EXTRA_IS_SNOOZE, isSnooze)
         }
-        context.startActivity(alarmIntent)
+        runCatching { ContextCompat.startForegroundService(context, alarmServiceIntent) }
     }
 }

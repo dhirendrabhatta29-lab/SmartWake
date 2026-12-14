@@ -9,6 +9,7 @@ class LightSleepClassifier(
     private val sensitivity: Sensitivity,
     private val calibrationEndMs: Long
 ) {
+    private val lock = Any()
     private var gravity = 9.81f
     private val epochMotionSamples = mutableListOf<Float>()
     private val epochHrSamples = mutableListOf<Float>()
@@ -22,28 +23,35 @@ class LightSleepClassifier(
         private set
 
     private var consecutiveLightEpochs = 0
-    val history = mutableListOf<EpochSample>()
+    private val history = mutableListOf<EpochSample>()
+
+    fun snapshotHistory(): List<EpochSample> = synchronized(lock) { history.toList() }
 
     fun onAccelerometer(x: Float, y: Float, z: Float) {
         val mag = sqrt(x * x + y * y + z * z)
-        gravity = 0.9f * gravity + 0.1f * mag
-        val linear = abs(mag - gravity)
-        epochMotionSamples.add(linear)
+        synchronized(lock) {
+            gravity = 0.9f * gravity + 0.1f * mag
+            val linear = abs(mag - gravity)
+            epochMotionSamples.add(linear)
+        }
     }
 
     fun onHeartRate(bpm: Float) {
         if (bpm in 35f..180f) {
-            epochHrSamples.add(bpm)
+            synchronized(lock) {
+                epochHrSamples.add(bpm)
+            }
         }
     }
 
-    fun evaluateEpoch(nowMs: Long): Boolean {
+    fun evaluateEpoch(nowMs: Long): Boolean = synchronized(lock) {
         val motionVar = if (epochMotionSamples.isNotEmpty()) {
             val mean = epochMotionSamples.average().toFloat()
             epochMotionSamples.map { (it - mean) * (it - mean) }.average().toFloat() + mean
         } else 0f
 
-        val avgHr = if (epochHrSamples.isNotEmpty()) {
+        val hasCurrentHr = epochHrSamples.isNotEmpty()
+        val avgHr = if (hasCurrentHr) {
             epochHrSamples.average().toFloat()
         } else baselineHrBpm
 
@@ -52,7 +60,7 @@ class LightSleepClassifier(
 
         val isCalibration = nowMs < calibrationEndMs
         if (isCalibration) {
-            if (avgHr > 0f) baselineHrValues.add(avgHr)
+            if (hasCurrentHr) baselineHrValues.add(avgHr)
             baselineMotionValues.add(motionVar)
             if (baselineHrValues.isNotEmpty()) {
                 baselineHrBpm = baselineHrValues.sorted()[baselineHrValues.size / 2]
@@ -61,15 +69,19 @@ class LightSleepClassifier(
                 baselineMotion = baselineMotionValues.sorted()[baselineMotionValues.size / 2]
             }
             history.add(EpochSample(nowMs, motionVar, avgHr, 0f, isCalibration = true))
-            return false
+            return@synchronized false
         }
 
         val motionDelta = (motionVar - baselineMotion).coerceAtLeast(0f)
         val hrDelta = (avgHr - baselineHrBpm).coerceAtLeast(0f)
 
-        val motionScore = (motionDelta / sensitivity.motionThreshold).coerceIn(0f, 1.5f)
-        val hrScore = (hrDelta / sensitivity.hrRiseThresholdBpm).coerceIn(0f, 1.5f)
-        val combinedScore = (motionScore * 0.65f) + (hrScore * 0.35f)
+        val motionScore = (motionDelta / sensitivity.motionThreshold).coerceIn(0f, 2.0f)
+        val combinedScore = if (hasCurrentHr && baselineHrValues.isNotEmpty()) {
+            val hrScore = (hrDelta / sensitivity.hrRiseThresholdBpm).coerceIn(0f, 1.5f)
+            (motionScore * 0.65f) + (hrScore * 0.35f)
+        } else {
+            motionScore
+        }
 
         history.add(EpochSample(nowMs, motionVar, avgHr, combinedScore, isCalibration = false))
 
@@ -79,6 +91,6 @@ class LightSleepClassifier(
             consecutiveLightEpochs = 0
         }
 
-        return consecutiveLightEpochs >= sensitivity.requiredEpochs
+        consecutiveLightEpochs >= sensitivity.requiredEpochs
     }
 }

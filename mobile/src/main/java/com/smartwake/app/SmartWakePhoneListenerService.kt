@@ -1,5 +1,6 @@
 package com.smartwake.app
 
+import android.content.Intent
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
@@ -43,6 +44,13 @@ class SmartWakePhoneListenerService : WearableListenerService() {
         if (messageEvent.path == DataLayerPaths.ALARM_FIRED) {
             // Watch rang successfully — silently cancel the phone's dead-watch backup alarm
             PhoneFailsafeScheduler.cancelFailsafe(this)
+            if (PhoneAlarmService.isRinging.value) {
+                startService(
+                    Intent(this, PhoneAlarmService::class.java).apply {
+                        action = PhoneAlarmService.ACTION_DISMISS
+                    }
+                )
+            }
             val firedAt = String(messageEvent.data).toLongOrNull() ?: System.currentTimeMillis()
             PhoneStorage.saveLastWatchFire(this, firedAt)
         }

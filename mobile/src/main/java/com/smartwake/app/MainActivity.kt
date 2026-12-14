@@ -1,9 +1,13 @@
 package com.smartwake.app
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,12 +50,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -124,10 +133,12 @@ private fun SmartWakeCompanionScreen() {
     var selectedLogId by remember { mutableStateOf(logs.firstOrNull()?.sessionId) }
     var failsafeEnabled by remember { mutableStateOf(PhoneStorage.isFailsafeEnabled(context)) }
     var watchNodeName by remember { mutableStateOf<String?>(null) }
+    var permRefreshTick by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { }
+    ) { permRefreshTick++ }
 
     fun refreshState() {
         syncedConfig = PhoneStorage.loadSyncedConfig(context)
@@ -184,6 +195,36 @@ private fun SmartWakeCompanionScreen() {
         refreshState()
     }
 
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permRefreshTick++
+                refreshState()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val missingPermissions = remember(permRefreshTick) {
+        buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add("Notifications")
+            }
+            if (!PhoneFailsafeScheduler.canScheduleExact(context)) {
+                add("Exact Alarms")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val nm = context.getSystemService(NotificationManager::class.java)
+                if (!nm.canUseFullScreenIntent()) {
+                    add("Full-Screen Alarm")
+                }
+            }
+        }
+    }
+
     val selectedLog = logs.firstOrNull { it.sessionId == selectedLogId } ?: logs.firstOrNull()
 
     Box(
@@ -213,6 +254,41 @@ private fun SmartWakeCompanionScreen() {
                 WatchAlarmHeroCard(config = syncedConfig)
             }
 
+            if (missingPermissions.isNotEmpty()) {
+                item(key = "perm_readiness") {
+                    PermissionReadinessCard(
+                        missing = missingPermissions,
+                        onOpenSettings = {
+                            val nm = context.getSystemService(NotificationManager::class.java)
+                            val settingsIntent = when {
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> {
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    }
+                                }
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                    !PhoneFailsafeScheduler.canScheduleExact(context) -> {
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                }
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                                    !nm.canUseFullScreenIntent() -> {
+                                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                }
+                                else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                            }
+                            runCatching { context.startActivity(settingsIntent) }
+                        }
+                    )
+                }
+            }
+
             item(key = "failsafe") {
                 DeadWatchFailsafeCard(
                     enabled = failsafeEnabled,
@@ -227,10 +303,11 @@ private fun SmartWakeCompanionScreen() {
                         }
                     },
                     onTestFailsafe = {
-                        val intent = Intent(context, PhoneAlarmActivity::class.java).apply {
-                            putExtra(PhoneAlarmActivity.EXTRA_IS_TEST, true)
+                        val intent = Intent(context, PhoneAlarmService::class.java).apply {
+                            action = PhoneAlarmService.ACTION_START_ALARM
+                            putExtra(PhoneAlarmService.EXTRA_IS_TEST, true)
                         }
-                        context.startActivity(intent)
+                        ContextCompat.startForegroundService(context, intent)
                     }
                 )
             }
@@ -398,6 +475,52 @@ private fun CompanionHeader(
                 fontWeight = FontWeight.SemiBold,
                 color = PhonePalette.TextPrimary,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionReadinessCard(
+    missing: List<String>,
+    onOpenSettings: () -> Unit
+) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        accentColor = PhonePalette.DawnWarm
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Alarm Permissions Needed",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PhonePalette.DawnAmber
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Grant ${missing.joinToString(", ")} so backup alarms wake the screen reliably.",
+                    fontSize = 12.sp,
+                    color = PhonePalette.TextSecondary
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = "Fix",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PhonePalette.Obsidian,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(PhonePalette.DawnAmber)
+                    .clickable(onClick = onOpenSettings)
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
             )
         }
     }

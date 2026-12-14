@@ -1,14 +1,7 @@
 ﻿package com.smartwake.app
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.media.RingtoneManager
-import android.os.Build
+import android.content.Intent
 import android.os.Bundle
-import android.os.VibrationAttributes
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -39,7 +32,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -55,9 +53,6 @@ import java.util.Date
 import java.util.Locale
 
 class PhoneAlarmActivity : ComponentActivity() {
-    private var mediaPlayer: MediaPlayer? = null
-    private var vibrator: Vibrator? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -70,24 +65,31 @@ class PhoneAlarmActivity : ComponentActivity() {
         val label = when {
             isTest -> "FAILSAFE PREVIEW"
             isSnooze -> "FAILSAFE SNOOZE"
-            else -> "WATCH UNREACHABLE â€¢ BACKUP ALARM"
+            else -> "WATCH UNREACHABLE • BACKUP ALARM"
         }
-
-        startAlarmSoundAndVibration()
 
         val timeText = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
         setContent {
             MaterialTheme {
+                val ringing by PhoneAlarmService.isRinging.collectAsState()
+                var sawRinging by remember { mutableStateOf(ringing) }
+                LaunchedEffect(ringing) {
+                    if (ringing) {
+                        sawRinging = true
+                    } else if (sawRinging) {
+                        finish()
+                    }
+                }
+
                 PhoneFailsafeRingingScreen(
                     timeText = timeText,
                     subtitle = label,
                     onSnooze = {
-                        stopAll()
-                        if (!isTest) PhoneFailsafeScheduler.scheduleSnooze(this@PhoneAlarmActivity, 5)
+                        sendServiceAction(PhoneAlarmService.ACTION_SNOOZE, isTest)
                         finish()
                     },
                     onDismiss = {
-                        stopAll()
+                        sendServiceAction(PhoneAlarmService.ACTION_DISMISS, isTest)
                         finish()
                     }
                 )
@@ -95,57 +97,12 @@ class PhoneAlarmActivity : ComponentActivity() {
         }
     }
 
-    private fun startAlarmSoundAndVibration() {
-        runCatching {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(this@PhoneAlarmActivity, uri)
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                isLooping = true
-                prepare()
-                start()
-            }
+    private fun sendServiceAction(action: String, isTest: Boolean) {
+        val svc = Intent(this, PhoneAlarmService::class.java).apply {
+            this.action = action
+            putExtra(PhoneAlarmService.EXTRA_IS_TEST, isTest)
         }
-
-        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getSystemService(VibratorManager::class.java).defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Vibrator::class.java)
-        }
-        val effect = VibrationEffect.createWaveform(
-            longArrayOf(0, 400, 600, 500, 500),
-            intArrayOf(0, 180, 0, 255, 0),
-            0
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            vibrator?.vibrate(
-                effect,
-                VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_ALARM).build()
-            )
-        } else {
-            vibrator?.vibrate(effect)
-        }
-    }
-
-    private fun stopAll() {
-        runCatching {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        }
-        mediaPlayer = null
-        vibrator?.cancel()
-    }
-
-    override fun onDestroy() {
-        stopAll()
-        super.onDestroy()
+        startService(svc)
     }
 
     companion object {
