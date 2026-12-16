@@ -2,8 +2,11 @@
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -576,6 +579,24 @@ private fun SettingsScreen(
                     }
                 }
             }
+
+            val pm = context.getSystemService(PowerManager::class.java)
+            if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
+                item(key = "battery_opt") {
+                    SettingOptionCard(
+                        title = "Battery Optimization",
+                        value = "Unrestricted Recommended",
+                        valueColor = SmartWakePalette.DawnAmber,
+                        subtitle = "Tap to prevent overnight sensor throttling",
+                        onClick = {
+                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                            runCatching { context.startActivity(intent) }
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -710,8 +731,13 @@ private fun LastLogScreen(
                     }
                 }
 
+                val hrText = if (log.baselineHrBpm > 0f) {
+                    "Base HR ${log.baselineHrBpm.toInt()} bpm"
+                } else {
+                    "No HR"
+                }
                 Text(
-                    text = "Base HR ${log.baselineHrBpm.toInt()} bpm • ${log.epochs.size} epochs",
+                    text = "$hrText • ${log.epochs.size} epochs",
                     fontSize = 10.sp,
                     color = SmartWakePalette.TextSecondary
                 )

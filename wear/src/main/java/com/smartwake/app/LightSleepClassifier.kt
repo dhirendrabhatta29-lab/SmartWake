@@ -17,7 +17,7 @@ class LightSleepClassifier(
     private val baselineHrValues = mutableListOf<Float>()
     private val baselineMotionValues = mutableListOf<Float>()
 
-    var baselineHrBpm: Float = 60f
+    var baselineHrBpm: Float = 0f
         private set
     var baselineMotion: Float = 0.05f
         private set
@@ -53,7 +53,11 @@ class LightSleepClassifier(
         val hasCurrentHr = epochHrSamples.isNotEmpty()
         val avgHr = if (hasCurrentHr) {
             epochHrSamples.average().toFloat()
-        } else baselineHrBpm
+        } else if (baselineHrValues.isNotEmpty()) {
+            baselineHrBpm
+        } else {
+            0f
+        }
 
         epochMotionSamples.clear()
         epochHrSamples.clear()

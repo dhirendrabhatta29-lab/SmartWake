@@ -605,6 +605,16 @@ private fun WatchAlarmHeroCard(config: AlarmConfig?) {
                     MetricChip("Pattern", config.vibrationPattern.label, PhonePalette.Lavender, Modifier.weight(1f))
                     MetricChip("Haptics", config.vibrationIntensity.label, PhonePalette.AuroraCyan, Modifier.weight(0.75f))
                 }
+
+                val lastFireMs = PhoneStorage.loadLastWatchFire(context)
+                if (lastFireMs > 0L) {
+                    val fireStr = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(lastFireMs))
+                    Text(
+                        text = "Last watch ring: $fireStr",
+                        fontSize = 11.sp,
+                        color = PhonePalette.AuroraTeal.copy(alpha = 0.85f)
+                    )
+                }
             }
         }
     }
@@ -757,14 +767,25 @@ private fun SleepWindowTelemetryCard(log: WakeSessionLog) {
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text("Base HR", fontSize = 10.sp, color = PhonePalette.TextMuted)
-                    Text(
-                        "${log.baselineHrBpm.toInt()} bpm",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = PhonePalette.TextPrimary
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text("Peak ${peakHr.toInt()} bpm", fontSize = 10.sp, color = PhonePalette.TextSecondary)
+                    if (log.baselineHrBpm > 0f) {
+                        Text(
+                            "${log.baselineHrBpm.toInt()} bpm",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PhonePalette.TextPrimary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text("Peak ${peakHr.toInt()} bpm", fontSize = 10.sp, color = PhonePalette.TextSecondary)
+                    } else {
+                        Text(
+                            "-- bpm",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PhonePalette.TextSecondary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text("Off wrist / No HR", fontSize = 10.sp, color = PhonePalette.TextMuted)
+                    }
                 }
             }
 
@@ -932,8 +953,9 @@ private fun SessionHistoryRow(
                     fontWeight = FontWeight.SemiBold,
                     color = PhonePalette.TextPrimary
                 )
+                val hrSummary = if (log.baselineHrBpm > 0f) "Base HR ${log.baselineHrBpm.toInt()} bpm" else "No HR"
                 Text(
-                    text = "Target $targetStr - Base HR ${log.baselineHrBpm.toInt()} bpm",
+                    text = "Target $targetStr • $hrSummary",
                     fontSize = 11.sp,
                     color = PhonePalette.TextSecondary
                 )
