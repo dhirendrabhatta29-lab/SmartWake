@@ -24,12 +24,24 @@ object DataLayerSync {
     }
 
     suspend fun notifyAlarmFired(context: Context, firedAtMs: Long) {
+        sendTimestampMessage(context, DataLayerPaths.ALARM_FIRED, firedAtMs)
+    }
+
+    suspend fun notifyAlarmDismissed(context: Context, dismissedAtMs: Long) {
+        sendTimestampMessage(context, DataLayerPaths.ALARM_DISMISSED, dismissedAtMs)
+    }
+
+    suspend fun notifyAlarmUnanswered(context: Context, atMs: Long) {
+        sendTimestampMessage(context, DataLayerPaths.ALARM_UNANSWERED, atMs)
+    }
+
+    private suspend fun sendTimestampMessage(context: Context, path: String, timestampMs: Long) {
         runCatching {
             val nodes = Wearable.getNodeClient(context).connectedNodes.await()
-            val payload = firedAtMs.toString().toByteArray()
+            val payload = timestampMs.toString().toByteArray()
             nodes.forEach { node ->
                 Wearable.getMessageClient(context)
-                    .sendMessage(node.id, DataLayerPaths.ALARM_FIRED, payload)
+                    .sendMessage(node.id, path, payload)
                     .await()
             }
         }

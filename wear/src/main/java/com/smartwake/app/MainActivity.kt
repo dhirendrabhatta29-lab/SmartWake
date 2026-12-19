@@ -2,6 +2,7 @@
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -136,10 +137,15 @@ fun SmartWakeWearApp() {
     ) { }
 
     fun applyConfig(newCfg: AlarmConfig) {
-        val scheduled = if (newCfg.enabled) {
-            AlarmScheduler.schedule(context, newCfg)
-        } else {
-            AlarmScheduler.cancelAll(context)
+        val scheduled = runCatching {
+            if (newCfg.enabled) {
+                AlarmScheduler.schedule(context, newCfg)
+            } else {
+                AlarmScheduler.cancelAll(context)
+                AlarmStorage.saveConfig(context, newCfg)
+                newCfg
+            }
+        }.getOrElse {
             AlarmStorage.saveConfig(context, newCfg)
             newCfg
         }
@@ -160,7 +166,12 @@ fun SmartWakeWearApp() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        permLauncher.launch(perms.toTypedArray())
+        val missing = perms.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            runCatching { permLauncher.launch(missing.toTypedArray()) }
+        }
 
         // Ensure default-enabled alarm is scheduled and synced on every open
         if (config.enabled && config.targetEpochMillis <= System.currentTimeMillis()) {
@@ -462,7 +473,7 @@ private fun SettingsScreen(
     val windows = remember { listOf(15, 30, 45) }
 
     LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+        runCatching { focusRequester.requestFocus() }
     }
 
     Scaffold(

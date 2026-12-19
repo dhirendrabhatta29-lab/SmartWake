@@ -14,8 +14,8 @@ object PhoneFailsafeScheduler {
     private const val REQ_FAILSAFE = 2001
     private const val REQ_SNOOZE = 2002
 
-    // Ring 60 seconds after the watch's hard deadline if the watch never sent /alarm_fired
-    private const val GRACE_DELAY_MS = 60_000L
+    // Ring 3 minutes after watch's hard deadline if watch never sent /alarm_dismissed
+    private const val GRACE_DELAY_MS = 180_000L
 
     fun syncFromWatchConfig(context: Context, config: AlarmConfig) {
         cancelFailsafe(context)

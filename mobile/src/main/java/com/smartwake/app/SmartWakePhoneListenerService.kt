@@ -41,18 +41,34 @@ class SmartWakePhoneListenerService : WearableListenerService() {
     }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
-        if (messageEvent.path == DataLayerPaths.ALARM_FIRED) {
-            // Watch rang successfully — silently cancel the phone's dead-watch backup alarm
-            PhoneFailsafeScheduler.cancelFailsafe(this)
-            if (PhoneAlarmService.isRinging.value) {
-                startService(
-                    Intent(this, PhoneAlarmService::class.java).apply {
-                        action = PhoneAlarmService.ACTION_DISMISS
-                    }
-                )
+        when (messageEvent.path) {
+            DataLayerPaths.ALARM_FIRED -> {
+                // Record watch ring time; keep failsafe armed until user actually dismisses/snoozes
+                val firedAt = String(messageEvent.data).toLongOrNull() ?: System.currentTimeMillis()
+                PhoneStorage.saveLastWatchFire(this, firedAt)
             }
-            val firedAt = String(messageEvent.data).toLongOrNull() ?: System.currentTimeMillis()
-            PhoneStorage.saveLastWatchFire(this, firedAt)
+            DataLayerPaths.ALARM_DISMISSED -> {
+                PhoneFailsafeScheduler.cancelFailsafe(this)
+                if (PhoneAlarmService.isRinging.value) {
+                    startService(
+                        Intent(this, PhoneAlarmService::class.java).apply {
+                            action = PhoneAlarmService.ACTION_DISMISS
+                        }
+                    )
+                }
+            }
+            DataLayerPaths.ALARM_UNANSWERED -> {
+                if (PhoneStorage.isFailsafeEnabled(this) && !PhoneAlarmService.isRinging.value) {
+                    val svc = Intent(this, PhoneAlarmService::class.java).apply {
+                        action = PhoneAlarmService.ACTION_START_ALARM
+                        putExtra(PhoneAlarmService.EXTRA_IS_TEST, false)
+                        putExtra(PhoneAlarmService.EXTRA_IS_SNOOZE, false)
+                    }
+                    runCatching {
+                        androidx.core.content.ContextCompat.startForegroundService(this, svc)
+                    }
+                }
+            }
         }
     }
 }

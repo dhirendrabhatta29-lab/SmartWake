@@ -169,6 +169,7 @@ class SmartWakeService : Service(), SensorEventListener {
     ) {
         if (!hasTriggered.compareAndSet(false, true)) return
 
+        val counts = classifier.stageCounts()
         val log = WakeSessionLog(
             sessionId = UUID.randomUUID().toString(),
             targetTimeMs = targetMs,
@@ -176,7 +177,14 @@ class SmartWakeService : Service(), SensorEventListener {
             triggerReason = reason,
             baselineHrBpm = classifier.baselineHrBpm,
             baselineMotion = classifier.baselineMotion,
-            epochs = classifier.snapshotHistory()
+            epochs = classifier.snapshotHistory(),
+            sleepDetectedAtMs = classifier.sleepDetectedAtMs,
+            stillnessMinutes = classifier.maxStillnessMinutes,
+            deepEpochs = counts.deep,
+            lightEpochs = counts.light,
+            remEpochs = counts.rem,
+            awakeEpochs = counts.awake,
+            wasDismissedByUser = false
         )
         AlarmStorage.saveLastLog(this, log)
         AlarmScheduler.cancelAll(this)

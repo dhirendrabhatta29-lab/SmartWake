@@ -36,15 +36,17 @@ class PhoneAlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var autoStopJob: Job? = null
+    private var fadeJob: Job? = null
     private var currentIsTest: Boolean = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val qol = PhoneStorage.loadQolSettings(this)
         when (intent?.action) {
             ACTION_SNOOZE -> {
                 val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, currentIsTest)
                 stopAlarmResources()
                 if (!isTest) {
-                    PhoneFailsafeScheduler.scheduleSnooze(this, 5)
+                    PhoneFailsafeScheduler.scheduleSnooze(this, qol.snoozeMinutes)
                 }
                 _isRinging.value = false
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -83,7 +85,7 @@ class PhoneAlarmService : Service() {
             acquire(6 * 60_000L)
         }
 
-        startSoundAndVibration()
+        startSoundAndVibration(qol.gradualVolumeFadeIn)
         _isRinging.value = true
 
         val alarmIntent = Intent(this, PhoneAlarmActivity::class.java).apply {
@@ -107,12 +109,17 @@ class PhoneAlarmService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startSoundAndVibration() {
+    private fun startSoundAndVibration(gradualFadeIn: Boolean) {
+        val customSound = AlarmSoundManager.pickNextSoundForAlarm(this)
         runCatching {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             mediaPlayer = MediaPlayer().apply {
-                setDataSource(this@PhoneAlarmService, uri)
+                if (customSound != null) {
+                    setDataSource(customSound.absolutePath)
+                } else {
+                    setDataSource(this@PhoneAlarmService, uri)
+                }
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
@@ -120,8 +127,21 @@ class PhoneAlarmService : Service() {
                         .build()
                 )
                 isLooping = true
+                if (gradualFadeIn) setVolume(0.15f, 0.15f)
                 prepare()
                 start()
+            }
+            if (gradualFadeIn) {
+                fadeJob?.cancel()
+                fadeJob = scope.launch {
+                    val steps = 25
+                    for (i in 1..steps) {
+                        delay(1_000L)
+                        if (!_isRinging.value) break
+                        val vol = 0.15f + (0.85f * i / steps)
+                        runCatching { mediaPlayer?.setVolume(vol, vol) }
+                    }
+                }
             }
         }
 
@@ -149,6 +169,8 @@ class PhoneAlarmService : Service() {
     private fun stopAlarmResources() {
         autoStopJob?.cancel()
         autoStopJob = null
+        fadeJob?.cancel()
+        fadeJob = null
         runCatching {
             mediaPlayer?.stop()
             mediaPlayer?.release()

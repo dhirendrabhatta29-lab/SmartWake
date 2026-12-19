@@ -48,12 +48,44 @@ data class AlarmConfig(
 )
 
 @Serializable
+enum class SleepStageEstimate {
+    AWAKE,
+    LIGHT,
+    DEEP,
+    REM_LIKELY
+}
+
+@Serializable
+enum class AlarmSoundCategory(
+    val label: String,
+    val subtitle: String
+) {
+    DEFAULT("Default", "System alarm tone"),
+    NATURE("Nature", "Rain, ocean, wind"),
+    BIRDS("Birds", "Morning birdsong"),
+    COMPUTER("Computer", "Retro & synth chimes"),
+    AMBIENT("Ambient", "Soft pads & drones"),
+    CUSTOM("Custom", "Your own audio files")
+}
+
+@Serializable
+data class QolSettings(
+    val holdToDismiss: Boolean = true,
+    val snoozeMinutes: Int = 5,
+    val watchSpeakerBackup: Boolean = true,
+    val gradualVolumeFadeIn: Boolean = true
+)
+
+@Serializable
 data class EpochSample(
     val timestampMs: Long,
     val motionVariance: Float,
     val heartRateBpm: Float,
     val lightSleepScore: Float,
-    val isCalibration: Boolean
+    val isCalibration: Boolean,
+    val hrVariability: Float = 0f,
+    val stillnessSeconds: Int = 0,
+    val estimatedStage: SleepStageEstimate = SleepStageEstimate.LIGHT
 )
 
 @Serializable
@@ -71,5 +103,12 @@ data class WakeSessionLog(
     val triggerReason: WakeTriggerReason,
     val baselineHrBpm: Float,
     val baselineMotion: Float,
-    val epochs: List<EpochSample> = emptyList()
+    val epochs: List<EpochSample> = emptyList(),
+    val sleepDetectedAtMs: Long = 0L,
+    val stillnessMinutes: Int = 0,
+    val deepEpochs: Int = 0,
+    val lightEpochs: Int = 0,
+    val remEpochs: Int = 0,
+    val awakeEpochs: Int = 0,
+    val wasDismissedByUser: Boolean = true
 )

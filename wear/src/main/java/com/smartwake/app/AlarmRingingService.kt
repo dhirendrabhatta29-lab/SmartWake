@@ -7,6 +7,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -29,20 +32,32 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AlarmRingingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var vibrator: Vibrator? = null
+    private var mediaPlayer: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var autoStopJob: Job? = null
+    private var escalationJob: Job? = null
     private var currentIsTest: Boolean = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val qol = AlarmStorage.loadQolSettings(this)
         when (intent?.action) {
             ACTION_SNOOZE -> {
                 val isTest = intent.getBooleanExtra(EXTRA_IS_TEST, currentIsTest)
                 stopRingingResources()
-                if (!isTest) {
-                    AlarmScheduler.scheduleSnooze(this, 5)
-                }
                 _isRinging.value = false
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                if (!isTest) {
+                    AlarmScheduler.scheduleSnooze(this, qol.snoozeMinutes)
+                    val updatedLog = AlarmStorage.markLastLogDismissed(this, true)
+                    scope.launch {
+                        withTimeoutOrNull(3_000L) {
+                            DataLayerSync.notifyAlarmDismissed(this@AlarmRingingService, System.currentTimeMillis())
+                            updatedLog?.let { DataLayerSync.syncSessionLog(this@AlarmRingingService, it) }
+                        }
+                        stopSelf()
+                    }
+                    return START_NOT_STICKY
+                }
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -53,16 +68,17 @@ class AlarmRingingService : Service() {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 if (!isTest) {
                     val current = AlarmStorage.loadConfig(this)
-                    if (current.enabled) {
-                        val next = AlarmScheduler.schedule(this, current)
-                        scope.launch {
-                            withTimeoutOrNull(3_000L) {
-                                DataLayerSync.syncAlarmConfig(this@AlarmRingingService, next)
-                            }
-                            stopSelf()
+                    val next = if (current.enabled) AlarmScheduler.schedule(this, current) else null
+                    val updatedLog = AlarmStorage.markLastLogDismissed(this, true)
+                    scope.launch {
+                        withTimeoutOrNull(3_000L) {
+                            DataLayerSync.notifyAlarmDismissed(this@AlarmRingingService, System.currentTimeMillis())
+                            next?.let { DataLayerSync.syncAlarmConfig(this@AlarmRingingService, it) }
+                            updatedLog?.let { DataLayerSync.syncSessionLog(this@AlarmRingingService, it) }
                         }
-                        return START_NOT_STICKY
+                        stopSelf()
                     }
+                    return START_NOT_STICKY
                 }
                 stopSelf()
                 return START_NOT_STICKY
@@ -74,7 +90,7 @@ class AlarmRingingService : Service() {
         currentIsTest = isTest
 
         createChannel()
-        val notification = buildNotification(reasonName, isTest)
+        val notification = buildNotification(reasonName, isTest, qol.snoozeMinutes)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceCompat.startForeground(
                 this,
@@ -115,6 +131,20 @@ class AlarmRingingService : Service() {
         }
         runCatching { startActivity(ringIntent) }
 
+        escalationJob?.cancel()
+        escalationJob = scope.launch {
+            delay(45_000L)
+            if (_isRinging.value && qol.watchSpeakerBackup) {
+                startWatchSpeakerBackup()
+            }
+            if (!isTest) {
+                delay(75_000L) // Total 2 minutes unanswered
+                if (_isRinging.value) {
+                    DataLayerSync.notifyAlarmUnanswered(this@AlarmRingingService, System.currentTimeMillis())
+                }
+            }
+        }
+
         autoStopJob?.cancel()
         autoStopJob = scope.launch {
             delay(5 * 60_000L)
@@ -127,9 +157,46 @@ class AlarmRingingService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun startWatchSpeakerBackup() {
+        runCatching {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: return
+            mediaPlayer = MediaPlayer().apply {
+                setDataSource(this@AlarmRingingService, uri)
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                isLooping = true
+                setVolume(0.45f, 0.45f)
+                prepare()
+                start()
+            }
+            scope.launch {
+                val steps = 10
+                for (i in 1..steps) {
+                    delay(2_500L)
+                    if (!_isRinging.value) break
+                    val vol = 0.45f + (0.55f * i / steps)
+                    runCatching { mediaPlayer?.setVolume(vol, vol) }
+                }
+            }
+        }
+    }
+
     private fun stopRingingResources() {
         autoStopJob?.cancel()
         autoStopJob = null
+        escalationJob?.cancel()
+        escalationJob = null
+        runCatching {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        }
+        mediaPlayer = null
         vibrator?.cancel()
         vibrator = null
         wakeLock?.let { if (it.isHeld) it.release() }
@@ -160,7 +227,7 @@ class AlarmRingingService : Service() {
         nm.createNotificationChannel(ch)
     }
 
-    private fun buildNotification(reasonName: String, isTest: Boolean): Notification {
+    private fun buildNotification(reasonName: String, isTest: Boolean, snoozeMinutes: Int): Notification {
         val fullScreenIntent = Intent(this, AlarmRingingActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -216,7 +283,7 @@ class AlarmRingingService : Service() {
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPi, true)
             .setContentIntent(fullScreenPi)
-            .addAction(0, "Snooze 5m", snoozePi)
+            .addAction(0, "Snooze ${snoozeMinutes}m", snoozePi)
             .addAction(0, "Dismiss", dismissPi)
             .build()
     }

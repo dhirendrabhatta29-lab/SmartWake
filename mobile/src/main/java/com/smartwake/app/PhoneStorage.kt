@@ -2,7 +2,9 @@ package com.smartwake.app
 
 import android.content.Context
 import com.smartwake.shared.AlarmConfig
+import com.smartwake.shared.AlarmSoundCategory
 import com.smartwake.shared.EpochSample
+import com.smartwake.shared.QolSettings
 import com.smartwake.shared.WakeSessionLog
 import com.smartwake.shared.WakeTriggerReason
 import kotlinx.serialization.encodeToString
@@ -15,6 +17,12 @@ object PhoneStorage {
     private const val KEY_LOGS = "session_logs_list"
     private const val KEY_FAILSAFE_ENABLED = "failsafe_enabled"
     private const val KEY_LAST_WATCH_FIRE = "last_watch_fire_ms"
+    private const val KEY_QOL = "qol_settings"
+    private const val KEY_SOUND_CATEGORY = "active_sound_category"
+    private const val KEY_CYCLE_SOUNDS = "cycle_sounds_enabled"
+    private const val KEY_SOUND_INDEX_PREFIX = "sound_index_"
+    private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+    private const val KEY_AI_CACHE_PREFIX = "ai_explanation_"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -53,6 +61,80 @@ object PhoneStorage {
     fun loadLastWatchFire(context: Context): Long {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getLong(KEY_LAST_WATCH_FIRE, 0L)
+    }
+
+    fun saveQolSettings(context: Context, settings: QolSettings) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_QOL, json.encodeToString(settings))
+            .apply()
+    }
+
+    fun loadQolSettings(context: Context): QolSettings {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_QOL, null) ?: return QolSettings()
+        return runCatching { json.decodeFromString<QolSettings>(raw) }.getOrDefault(QolSettings())
+    }
+
+    fun saveActiveSoundCategory(context: Context, category: AlarmSoundCategory) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SOUND_CATEGORY, category.name)
+            .apply()
+    }
+
+    fun loadActiveSoundCategory(context: Context): AlarmSoundCategory {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SOUND_CATEGORY, null) ?: return AlarmSoundCategory.DEFAULT
+        return runCatching { AlarmSoundCategory.valueOf(raw) }.getOrDefault(AlarmSoundCategory.DEFAULT)
+    }
+
+    fun setCycleSoundsEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_CYCLE_SOUNDS, enabled)
+            .apply()
+    }
+
+    fun isCycleSoundsEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_CYCLE_SOUNDS, true)
+    }
+
+    fun saveCategorySoundIndex(context: Context, category: AlarmSoundCategory, index: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putInt("$KEY_SOUND_INDEX_PREFIX${category.name}", index)
+            .apply()
+    }
+
+    fun loadCategorySoundIndex(context: Context, category: AlarmSoundCategory): Int {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt("$KEY_SOUND_INDEX_PREFIX${category.name}", 0)
+    }
+
+    fun saveGeminiApiKey(context: Context, key: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_GEMINI_API_KEY, key.trim())
+            .apply()
+    }
+
+    fun loadGeminiApiKey(context: Context): String {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_GEMINI_API_KEY, "") ?: ""
+    }
+
+    fun saveAiExplanation(context: Context, sessionKey: String, explanation: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("$KEY_AI_CACHE_PREFIX$sessionKey", explanation)
+            .apply()
+    }
+
+    fun loadAiExplanation(context: Context, sessionKey: String): String? {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("$KEY_AI_CACHE_PREFIX$sessionKey", null)
     }
 
     fun appendSessionLog(context: Context, log: WakeSessionLog) {

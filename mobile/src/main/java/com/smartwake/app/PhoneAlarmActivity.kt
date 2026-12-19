@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,8 +36,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,9 +48,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,6 +74,7 @@ class PhoneAlarmActivity : ComponentActivity() {
             else -> "WATCH UNREACHABLE • BACKUP ALARM"
         }
 
+        val qol = PhoneStorage.loadQolSettings(this)
         val timeText = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
         setContent {
             MaterialTheme {
@@ -84,6 +91,8 @@ class PhoneAlarmActivity : ComponentActivity() {
                 PhoneFailsafeRingingScreen(
                     timeText = timeText,
                     subtitle = label,
+                    snoozeMinutes = qol.snoozeMinutes,
+                    holdToDismiss = qol.holdToDismiss,
                     onSnooze = {
                         sendServiceAction(PhoneAlarmService.ACTION_SNOOZE, isTest)
                         finish()
@@ -115,6 +124,8 @@ class PhoneAlarmActivity : ComponentActivity() {
 private fun PhoneFailsafeRingingScreen(
     timeText: String,
     subtitle: String,
+    snoozeMinutes: Int,
+    holdToDismiss: Boolean,
     onSnooze: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -128,6 +139,8 @@ private fun PhoneFailsafeRingingScreen(
         ),
         label = "pulse"
     )
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+    val coroutineScope = rememberCoroutineScope()
 
     Box(
         modifier = Modifier
@@ -206,26 +219,67 @@ private fun PhoneFailsafeRingingScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Snooze 5m",
+                        text = "Snooze ${snoozeMinutes}m",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFFF8FAFC)
                     )
                 }
 
-                Box(
-                    modifier = Modifier
+                val dismissModifier = if (holdToDismiss) {
+                    Modifier
                         .weight(1f)
                         .height(58.dp)
                         .clip(RoundedCornerShape(28.dp))
                         .background(
                             Brush.horizontalGradient(listOf(Color(0xFF5EEAD4), Color(0xFF38BDF8)))
                         )
-                        .clickable(onClick = onDismiss),
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onPress = {
+                                    val job = coroutineScope.launch {
+                                        val steps = 28
+                                        for (i in 1..steps) {
+                                            delay(50L)
+                                            holdProgress = i.toFloat() / steps
+                                        }
+                                        onDismiss()
+                                    }
+                                    tryAwaitRelease()
+                                    job.cancel()
+                                    holdProgress = 0f
+                                }
+                            )
+                        }
+                } else {
+                    Modifier
+                        .weight(1f)
+                        .height(58.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(
+                            Brush.horizontalGradient(listOf(Color(0xFF5EEAD4), Color(0xFF38BDF8)))
+                        )
+                        .clickable(onClick = onDismiss)
+                }
+
+                Box(
+                    modifier = dismissModifier,
                     contentAlignment = Alignment.Center
                 ) {
+                    if (holdToDismiss && holdProgress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0x44031719))
+                                .padding(end = ((1f - holdProgress) * 140).dp)
+                        )
+                    }
                     Text(
-                        text = "Dismiss",
+                        text = if (holdToDismiss) {
+                            if (holdProgress > 0f) "Holding..." else "Hold to Dismiss"
+                        } else {
+                            "Dismiss"
+                        },
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF031719)
