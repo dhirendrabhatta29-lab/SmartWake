@@ -53,40 +53,51 @@ object GeminiSleepAdvisor {
         }.toString()
 
         runCatching {
-            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20_000
-                readTimeout = 20_000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("x-goog-api-key", cleanKey)
+            val models = listOf("gemini-3.5-flash-lite", "gemini-3.5-flash")
+            var lastError: String? = null
+            for (model in models) {
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20_000
+                    readTimeout = 20_000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("x-goog-api-key", cleanKey)
+                }
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                conn.disconnect()
+
+                if (code !in 200..299) {
+                    val errMsg = runCatching {
+                        json.parseToJsonElement(raw).jsonObject["error"]
+                            ?.jsonObject?.get("message")?.jsonPrimitive?.content
+                    }.getOrNull() ?: "HTTP $code"
+                    lastError = "Gemini API error: $errMsg"
+                    if (code == 404 || errMsg.contains("no longer available", ignoreCase = true) ||
+                        errMsg.contains("not found", ignoreCase = true)
+                    ) {
+                        continue
+                    }
+                    error(lastError)
+                }
+
+                val root = json.parseToJsonElement(raw).jsonObject
+                val candidates = root["candidates"] as? JsonArray ?: error("Empty response from Gemini.")
+                val first = candidates.firstOrNull()?.jsonObject ?: error("No response candidate.")
+                val parts = first["content"]?.jsonObject?.get("parts")?.jsonArray
+                    ?: error("Missing content parts.")
+                val text = parts.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.content }
+                    .joinToString("\n")
+                    .trim()
+                if (text.isBlank()) error("Gemini returned an empty explanation.")
+                return@runCatching text
             }
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            conn.disconnect()
-
-            if (code !in 200..299) {
-                val errMsg = runCatching {
-                    json.parseToJsonElement(raw).jsonObject["error"]
-                        ?.jsonObject?.get("message")?.jsonPrimitive?.content
-                }.getOrNull() ?: "HTTP $code"
-                error("Gemini API error: $errMsg")
-            }
-
-            val root = json.parseToJsonElement(raw).jsonObject
-            val candidates = root["candidates"] as? JsonArray ?: error("Empty response from Gemini.")
-            val first = candidates.firstOrNull()?.jsonObject ?: error("No response candidate.")
-            val parts = first["content"]?.jsonObject?.get("parts")?.jsonArray
-                ?: error("Missing content parts.")
-            val text = parts.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.content }
-                .joinToString("\n")
-                .trim()
-            if (text.isBlank()) error("Gemini returned an empty explanation.")
-            text
+            error(lastError ?: "Gemini request failed.")
         }
     }
 
