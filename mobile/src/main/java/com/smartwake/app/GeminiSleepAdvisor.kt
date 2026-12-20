@@ -47,8 +47,8 @@ object GeminiSleepAdvisor {
                 })
             })
             put("generationConfig", buildJsonObject {
-                put("temperature", JsonPrimitive(0.4))
-                put("maxOutputTokens", JsonPrimitive(320))
+                put("temperature", JsonPrimitive(0.45))
+                put("maxOutputTokens", JsonPrimitive(650))
             })
         }.toString()
 
@@ -104,14 +104,23 @@ object GeminiSleepAdvisor {
     private fun buildPrompt(log: WakeSessionLog?, healthSleep: SamsungHealthSleepSummary?): String {
         val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
         return buildString {
-            appendLine("You are a concise, science-grounded sleep coach analyzing one night's sleep data.")
-            appendLine("Give a clear 3-bullet summary (Sleep Quality, Wake Window & Timing, One Practical Tip) in under 120 words. Plain text only, no markdown headers.")
+            appendLine("You are an expert, practical sleep coach analyzing one night's sleep data.")
+            appendLine("Write a detailed, well-structured explanation in plain text (no markdown symbols like ** or #) with these exact 4 short sections separated by blank lines:")
+            appendLine("1. Sleep Architecture: Analyze total duration and the balance/percentages of Deep, REM, Light, and Awake time. Note what looks healthy vs low.")
+            appendLine("2. Heart Rate & Recovery: Interpret overnight average/min/max heart rate and baseline HR relative to physical recovery.")
+            appendLine("3. Wake Timing & Smart Window: Explain how the alarm trigger timing aligned with stillness, sleep onset, and watch wake-window epochs (note clearly if Samsung Health session times differ from the SmartWake alarm window).")
+            appendLine("4. Actionable Plan: Give 2 specific, concrete steps for tonight and tomorrow morning to improve deep/REM sleep and wake feeling fresher.")
+            appendLine("Keep it insightful, specific to the numbers below, and around 170-230 words.")
             appendLine()
             if (healthSleep != null) {
+                val totalMin = healthSleep.totalMinutes.coerceAtLeast(1)
+                val deepPct = (healthSleep.deepMinutes * 100) / totalMin
+                val remPct = (healthSleep.remMinutes * 100) / totalMin
+                val lightPct = (healthSleep.lightMinutes * 100) / totalMin
                 appendLine("Samsung Health (${healthSleep.sourceName}):")
-                appendLine("- Window: ${timeFmt.format(Date(healthSleep.startTimeMs))} to ${timeFmt.format(Date(healthSleep.endTimeMs))}")
+                appendLine("- Session: ${timeFmt.format(Date(healthSleep.startTimeMs))} to ${timeFmt.format(Date(healthSleep.endTimeMs))}")
                 appendLine("- Total sleep: ${healthSleep.totalMinutes / 60}h ${healthSleep.totalMinutes % 60}m")
-                appendLine("- Stages: Deep ${healthSleep.deepMinutes}m, Light ${healthSleep.lightMinutes}m, REM ${healthSleep.remMinutes}m, Awake ${healthSleep.awakeMinutes}m")
+                appendLine("- Stages: Deep ${healthSleep.deepMinutes}m (${deepPct}%), REM ${healthSleep.remMinutes}m (${remPct}%), Light ${healthSleep.lightMinutes}m (${lightPct}%), Awake ${healthSleep.awakeMinutes}m")
                 if (healthSleep.avgHrBpm > 0) {
                     appendLine("- Overnight HR: avg ${healthSleep.avgHrBpm} bpm (min ${healthSleep.minHrBpm}, max ${healthSleep.maxHrBpm})")
                 }
@@ -125,10 +134,13 @@ object GeminiSleepAdvisor {
                 appendLine("SmartWake Watch Telemetry:")
                 appendLine("- Trigger: $reasonStr at ${timeFmt.format(Date(log.triggeredTimeMs))} (target ${timeFmt.format(Date(log.targetTimeMs))})")
                 if (log.sleepDetectedAtMs > 0L) {
-                    appendLine("- Stillness sleep onset detected at ${timeFmt.format(Date(log.sleepDetectedAtMs))}, max stillness ${log.stillnessMinutes}m")
+                    appendLine("- Stillness sleep onset detected at ${timeFmt.format(Date(log.sleepDetectedAtMs))}, max continuous stillness ${log.stillnessMinutes}m")
+                } else {
+                    appendLine("- Max continuous stillness: ${log.stillnessMinutes}m")
                 }
                 if (log.baselineHrBpm > 0f) {
-                    appendLine("- Baseline HR: ${log.baselineHrBpm.toInt()} bpm")
+                    val peakHr = log.epochs.maxOfOrNull { it.heartRateBpm }?.toInt() ?: log.baselineHrBpm.toInt()
+                    appendLine("- Watch baseline HR: ${log.baselineHrBpm.toInt()} bpm, peak during window: $peakHr bpm")
                 }
                 appendLine("- Watch window epochs (${log.epochs.size}): Deep=${log.deepEpochs}, Light=${log.lightEpochs}, REM-likely=${log.remEpochs}, Awake=${log.awakeEpochs}")
                 appendLine("- User dismissed alarm: ${log.wasDismissedByUser}")

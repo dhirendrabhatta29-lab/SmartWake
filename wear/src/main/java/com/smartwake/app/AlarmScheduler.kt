@@ -18,25 +18,25 @@ object AlarmScheduler {
     private const val REQ_SNOOZE = 1003
     const val CALIBRATION_MINUTES = 15
 
-    fun computeNextTargetMillis(hour: Int, minute: Int): Long {
+    fun computeNextTargetMillis(hour: Int, minute: Int, forceTomorrow: Boolean = false): Long {
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
             set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= now.timeInMillis) {
+            if (forceTomorrow || timeInMillis <= now.timeInMillis) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
         return target.timeInMillis
     }
 
-    fun schedule(context: Context, config: AlarmConfig): AlarmConfig {
+    fun schedule(context: Context, config: AlarmConfig, forceTomorrow: Boolean = false): AlarmConfig {
         cancelAll(context)
         if (!config.enabled) return config
 
-        val targetMs = computeNextTargetMillis(config.hour, config.minute)
+        val targetMs = computeNextTargetMillis(config.hour, config.minute, forceTomorrow)
         val updated = config.copy(targetEpochMillis = targetMs)
         AlarmStorage.saveConfig(context, updated)
 

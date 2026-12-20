@@ -68,7 +68,13 @@ class AlarmRingingService : Service() {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 if (!isTest) {
                     val current = AlarmStorage.loadConfig(this)
-                    val next = if (current.enabled) AlarmScheduler.schedule(this, current) else null
+                    val msUntilTarget = current.targetEpochMillis - System.currentTimeMillis()
+                    val windowSpanMs = (current.windowMinutes + AlarmScheduler.CALIBRATION_MINUTES) * 60_000L
+                    // If dismissed early during the smart window (light sleep), skip today's target deadline
+                    val skipToday = current.targetEpochMillis > 0L && msUntilTarget in 1L..windowSpanMs
+                    val next = if (current.enabled) {
+                        AlarmScheduler.schedule(this, current, forceTomorrow = skipToday)
+                    } else null
                     val updatedLog = AlarmStorage.markLastLogDismissed(this, true)
                     scope.launch {
                         withTimeoutOrNull(3_000L) {

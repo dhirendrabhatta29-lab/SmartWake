@@ -45,8 +45,8 @@ android {
         applicationId = "com.smartwake.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.0"
+        versionCode = 10
+        versionName = "2.1"
     }
 
     buildFeatures { compose = true }

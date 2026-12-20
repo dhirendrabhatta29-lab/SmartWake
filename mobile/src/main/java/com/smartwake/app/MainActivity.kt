@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -318,14 +319,8 @@ private fun SmartWakeCompanionScreen() {
     }
 
     Scaffold(
-        containerColor = PhonePalette.Obsidian,
-        bottomBar = {
-            PhoneBottomNavBar(
-                currentTab = currentTab,
-                onSelect = { currentTab = it }
-            )
-        }
-    ) { innerPadding ->
+        containerColor = PhonePalette.Obsidian
+    ) { _ ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -336,9 +331,13 @@ private fun SmartWakeCompanionScreen() {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(bottom = innerPadding.calculateBottomPadding()),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+                    .statusBarsPadding(),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 18.dp,
+                    bottom = 112.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item(key = "header") {
@@ -515,6 +514,9 @@ private fun SmartWakeCompanionScreen() {
                     }
 
                     PhoneTab.SETTINGS -> {
+                        item(key = "settings_safety_hdr") {
+                            SettingsSectionLabel("ALARM SAFETY")
+                        }
                         item(key = "failsafe_card") {
                             DeadWatchFailsafeCard(
                                 enabled = failsafeEnabled,
@@ -538,6 +540,9 @@ private fun SmartWakeCompanionScreen() {
                             )
                         }
 
+                        item(key = "settings_audio_hdr") {
+                            SettingsSectionLabel("AUDIO & WAKE")
+                        }
                         item(key = "sound_categories_card") {
                             AlarmSoundCategoriesCard(
                                 activeCategory = activeCategory,
@@ -572,6 +577,9 @@ private fun SmartWakeCompanionScreen() {
                             )
                         }
 
+                        item(key = "settings_integrations_hdr") {
+                            SettingsSectionLabel("INTEGRATIONS")
+                        }
                         item(key = "health_connect_card") {
                             HealthConnectSettingsCard(
                                 available = healthAvailable,
@@ -595,6 +603,9 @@ private fun SmartWakeCompanionScreen() {
                             )
                         }
 
+                        item(key = "settings_behavior_hdr") {
+                            SettingsSectionLabel("BEHAVIOR")
+                        }
                         item(key = "qol_card") {
                             QolSettingsCard(
                                 settings = qolSettings,
@@ -604,46 +615,150 @@ private fun SmartWakeCompanionScreen() {
                     }
                 }
             }
+
+            // Sleek floating pill dock hovering above bottom edge
+            FloatingDockNavBar(
+                currentTab = currentTab,
+                onSelect = { currentTab = it },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }
 
 @Composable
-private fun PhoneBottomNavBar(
+private fun SettingsSectionLabel(title: String) {
+    Text(
+        text = title,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.4.sp,
+        color = PhonePalette.TextMuted,
+        modifier = Modifier.padding(start = 6.dp, top = 4.dp)
+    )
+}
+
+@Composable
+private fun FloatingDockNavBar(
     currentTab: PhoneTab,
-    onSelect: (PhoneTab) -> Unit
+    onSelect: (PhoneTab) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
+    Box(
+        modifier = modifier
             .fillMaxWidth()
-            .background(PhonePalette.NavBarBg)
-            .border(0.75.dp, Color(0x1EFFFFFF))
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center
     ) {
-        PhoneTab.entries.forEach { tab ->
-            val selected = tab == currentTab
-            val color by animateColorAsState(
-                targetValue = if (selected) PhonePalette.AuroraTeal else PhonePalette.TextMuted,
-                animationSpec = tween(180),
-                label = "navColor"
-            )
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (selected) PhonePalette.AuroraTeal.copy(alpha = 0.12f) else Color.Transparent)
-                    .clickable { onSelect(tab) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = tab.label,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = color
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(32.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xE6141C2B), Color(0xF20B101A))
+                    )
                 )
+                .border(
+                    1.dp,
+                    Brush.verticalGradient(
+                        listOf(Color(0x38FFFFFF), Color(0x12FFFFFF))
+                    ),
+                    RoundedCornerShape(32.dp)
+                )
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PhoneTab.entries.forEach { tab ->
+                val selected = tab == currentTab
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) PhonePalette.AuroraTeal else PhonePalette.TextMuted,
+                    animationSpec = tween(200),
+                    label = "dockColor"
+                )
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) PhonePalette.AuroraTeal.copy(alpha = 0.16f) else Color.Transparent,
+                    animationSpec = tween(200),
+                    label = "dockPill"
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(pillBg)
+                        .clickable { onSelect(tab) }
+                        .padding(vertical = 8.dp)
+                ) {
+                    DockTabIcon(tab = tab, color = contentColor)
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = tab.label,
+                        fontSize = 10.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockTabIcon(tab: PhoneTab, color: Color) {
+    Canvas(modifier = Modifier.size(18.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (tab) {
+            PhoneTab.HOME -> {
+                val path = Path().apply {
+                    moveTo(w * 0.14f, h * 0.48f)
+                    lineTo(w * 0.50f, h * 0.16f)
+                    lineTo(w * 0.86f, h * 0.48f)
+                    moveTo(w * 0.26f, h * 0.42f)
+                    lineTo(w * 0.26f, h * 0.84f)
+                    lineTo(w * 0.74f, h * 0.84f)
+                    lineTo(w * 0.74f, h * 0.42f)
+                }
+                drawPath(path, color, style = stroke)
+            }
+            PhoneTab.MORNINGS -> {
+                drawLine(color, Offset(w * 0.14f, h * 0.72f), Offset(w * 0.86f, h * 0.72f), stroke.width, StrokeCap.Round)
+                drawArc(
+                    color = color,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.26f, h * 0.46f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.48f, h * 0.50f),
+                    style = stroke
+                )
+                drawLine(color, Offset(w * 0.50f, h * 0.18f), Offset(w * 0.50f, h * 0.32f), stroke.width, StrokeCap.Round)
+            }
+            PhoneTab.TELEMETRY -> {
+                val path = Path().apply {
+                    moveTo(w * 0.10f, h * 0.56f)
+                    lineTo(w * 0.30f, h * 0.56f)
+                    lineTo(w * 0.44f, h * 0.24f)
+                    lineTo(w * 0.58f, h * 0.80f)
+                    lineTo(w * 0.72f, h * 0.52f)
+                    lineTo(w * 0.90f, h * 0.52f)
+                }
+                drawPath(path, color, style = stroke)
+            }
+            PhoneTab.SETTINGS -> {
+                val ys = listOf(h * 0.28f, h * 0.50f, h * 0.72f)
+                val xs = listOf(w * 0.36f, w * 0.66f, w * 0.46f)
+                ys.forEachIndexed { idx, y ->
+                    drawLine(color, Offset(w * 0.14f, y), Offset(w * 0.86f, y), stroke.width * 0.85f, StrokeCap.Round)
+                    drawCircle(color, radius = 2.4.dp.toPx(), center = Offset(xs[idx], y))
+                }
             }
         }
     }
@@ -717,18 +832,19 @@ private fun CompanionHeader(
             }
         }
 
-        GlassCard(
-            shape = RoundedCornerShape(50),
-            onClick = onRefresh
-        ) {
-            Text(
-                text = "Sync",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = PhonePalette.TextPrimary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-        }
+        Text(
+            text = "Sync",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = PhonePalette.AuroraTeal,
+            modifier = Modifier
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onRefresh
+                )
+                .padding(horizontal = 6.dp, vertical = 8.dp)
+        )
     }
 }
 
@@ -1039,7 +1155,7 @@ private fun HomeSleepDataCard(
 
             if (latestLog != null) {
                 val onsetStr = if (latestLog.sleepDetectedAtMs > 0L) {
-                    "Sleep onset ${timeFmt.format(Date(latestLog.sleepDetectedAtMs))} • "
+                    "Onset ${timeFmt.format(Date(latestLog.sleepDetectedAtMs))} • "
                 } else ""
                 Row(
                     modifier = Modifier
@@ -1047,20 +1163,26 @@ private fun HomeSleepDataCard(
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0x14FFFFFF))
                         .clickable(onClick = onOpenTelemetry)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "${onsetStr}Stillness ${latestLog.stillnessMinutes}m • ${latestLog.epochs.size} epochs",
                         fontSize = 12.sp,
-                        color = PhonePalette.TextSecondary
+                        color = PhonePalette.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = "Details →",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = PhonePalette.AuroraTeal
+                        color = PhonePalette.AuroraTeal,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -1082,9 +1204,16 @@ private fun MetricChip(
             .border(0.75.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
-        Text(text = label, fontSize = 10.sp, color = PhonePalette.TextMuted)
+        Text(text = label, fontSize = 10.sp, color = PhonePalette.TextMuted, maxLines = 1)
         Spacer(Modifier.height(2.dp))
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent)
+        Text(
+            text = value,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1371,12 +1500,29 @@ private fun GeminiApiKeyCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Gemini AI Sleep Insights",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = PhonePalette.TextPrimary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Gemini AI Sleep Insights",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PhonePalette.TextPrimary
+                )
+                val isSaved = savedKey.isNotBlank() && apiKeyInput.trim() == savedKey.trim()
+                Text(
+                    text = if (isSaved) "Saved" else if (savedKey.isNotBlank()) "Modified" else "Not set",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isSaved) PhonePalette.AuroraTeal else PhonePalette.TextMuted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (isSaved) PhonePalette.AuroraTeal.copy(alpha = 0.16f) else Color(0x14FFFFFF))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
             Text(
                 text = if (savedKey.isNotBlank()) "API key saved locally on this device." else "Paste a Gemini API key to enable AI sleep explanations.",
                 fontSize = 12.sp,
@@ -1593,12 +1739,36 @@ private fun GeminiInsightCard(
                     Text(text = error, fontSize = 12.sp, color = PhonePalette.RoseAlert)
                 }
                 explanation != null -> {
-                    Text(
-                        text = explanation,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = PhonePalette.TextPrimary
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        explanation.split("\n\n").filter { it.isNotBlank() }.forEach { block ->
+                            val colonIdx = block.indexOf(':')
+                            if (colonIdx in 3..34) {
+                                val heading = block.substring(0, colonIdx).trim()
+                                val bodyText = block.substring(colonIdx + 1).trim()
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = heading,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PhonePalette.Lavender
+                                    )
+                                    Text(
+                                        text = bodyText,
+                                        fontSize = 13.sp,
+                                        lineHeight = 19.sp,
+                                        color = PhonePalette.TextPrimary
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = block.trim(),
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp,
+                                    color = PhonePalette.TextPrimary
+                                )
+                            }
+                        }
+                    }
                 }
                 else -> {
                     Text(
