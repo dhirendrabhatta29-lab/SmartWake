@@ -95,7 +95,9 @@ import com.smartwake.shared.VibrationIntensity
 import com.smartwake.shared.VibrationPattern
 import com.smartwake.shared.WakeSessionLog
 import com.smartwake.shared.WakeTriggerReason
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Calendar
 
 class MainActivity : ComponentActivity() {
@@ -173,13 +175,15 @@ fun SmartWakeWearApp() {
             runCatching { permLauncher.launch(missing.toTypedArray()) }
         }
 
-        // Ensure default-enabled alarm is scheduled and synced on every open
+        // Ensure default-enabled alarm is scheduled and synced on every open (bounded on IO so GMS stalls never block UI)
         if (config.enabled && config.targetEpochMillis <= System.currentTimeMillis()) {
             applyConfig(config)
         } else {
-            scope.launch {
-                DataLayerSync.syncAlarmConfig(context, config)
-                lastLog?.let { DataLayerSync.syncSessionLog(context, it) }
+            scope.launch(Dispatchers.IO) {
+                withTimeoutOrNull(4_000L) {
+                    DataLayerSync.syncAlarmConfig(context, config)
+                    lastLog?.let { DataLayerSync.syncSessionLog(context, it) }
+                }
             }
         }
     }

@@ -21,11 +21,22 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             when (intent.action) {
                 Intent.ACTION_BOOT_COMPLETED,
-                Intent.ACTION_MY_PACKAGE_REPLACED,
-                Intent.ACTION_TIME_CHANGED,
-                Intent.ACTION_TIMEZONE_CHANGED -> {
+                Intent.ACTION_MY_PACKAGE_REPLACED -> {
                     val cfg = AlarmStorage.loadConfig(context)
                     if (cfg.enabled) AlarmScheduler.schedule(context, cfg)
+                }
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED -> {
+                    // Samsung Wear OS fires TIMEZONE_CHANGED repeatedly even when timezone is unchanged.
+                    // Only reschedule when the target timestamp actually shifted by > 60s or already passed.
+                    val cfg = AlarmStorage.loadConfig(context)
+                    if (cfg.enabled) {
+                        val expectedMs = AlarmScheduler.computeNextTargetMillis(cfg.hour, cfg.minute)
+                        val delta = kotlin.math.abs(expectedMs - cfg.targetEpochMillis)
+                        if (cfg.targetEpochMillis <= System.currentTimeMillis() || delta > 60_000L) {
+                            AlarmScheduler.schedule(context, cfg)
+                        }
+                    }
                 }
                 AlarmScheduler.ACTION_START_MONITORING -> {
                     val svc = Intent(context, SmartWakeService::class.java)

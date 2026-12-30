@@ -36,7 +36,8 @@ class SmartWakeService : Service(), SensorEventListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var sensorManager: SensorManager
     private lateinit var classifier: LightSleepClassifier
-    private var wakeLock: PowerManager.WakeLock? = null
+    private var hrSensor: Sensor? = null
+    private var hrJob: Job? = null
     private var epochJob: Job? = null
     private val hasTriggered = AtomicBoolean(false)
 
@@ -87,51 +88,64 @@ class SmartWakeService : Service(), SensorEventListener {
         }
         classifier = LightSleepClassifier(config.sensitivity, effectiveCalibrationEnd)
 
-        val pm = getSystemService(PowerManager::class.java)
-        if (wakeLock?.isHeld != true) {
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SmartWake::MonitorLock").apply {
-                acquire((config.windowMinutes + AlarmScheduler.CALIBRATION_MINUTES + 10) * 60_000L)
-            }
-        }
-
         sensorManager = getSystemService(SensorManager::class.java)
         val accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        val hr = sensorManager.getDefaultSensor(Sensor.TYPE_HEART_RATE)
+        hrSensor = sensorManager.getDefaultSensor(Sensor.TYPE_HEART_RATE)
 
         sensorManager.unregisterListener(this)
+        // Use 30s hardware FIFO batching for accelerometer so the watch AP can stay in deep sleep
         accel?.let {
             runCatching {
-                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, 5_000_000)
-            }
-        }
-        hr?.let {
-            runCatching {
-                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, 5_000_000)
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL, 30_000_000)
             }
         }
 
+        // Duty-cycle optical PPG heart rate (15s ON every 60s) instead of continuous 45m LED drain
+        hrJob?.cancel()
+        hrJob = scope.launch {
+            val sensor = hrSensor ?: return@launch
+            while (isActive && !hasTriggered.get()) {
+                runCatching {
+                    sensorManager.registerListener(this@SmartWakeService, sensor, SensorManager.SENSOR_DELAY_NORMAL, 5_000_000)
+                }
+                delay(15_000L)
+                runCatching {
+                    sensorManager.unregisterListener(this@SmartWakeService, sensor)
+                }
+                delay(45_000L)
+            }
+        }
+
+        val pm = getSystemService(PowerManager::class.java)
         epochJob?.cancel()
         epochJob = scope.launch {
             while (isActive) {
                 delay(30_000L)
-                runCatching { sensorManager.flush(this@SmartWakeService) }
-                val tickNow = System.currentTimeMillis()
-                if (tickNow >= config.targetEpochMillis) {
-                    saveLogAndTrigger(
-                        targetMs = config.targetEpochMillis,
-                        triggeredMs = tickNow,
-                        reason = WakeTriggerReason.HARD_DEADLINE_FAILSAFE
-                    )
-                    break
+                val tickLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SmartWake::EpochTick").apply {
+                    acquire(2_500L)
                 }
-                val lightSleepFound = classifier.evaluateEpoch(tickNow)
-                if (lightSleepFound) {
-                    saveLogAndTrigger(
-                        targetMs = config.targetEpochMillis,
-                        triggeredMs = tickNow,
-                        reason = WakeTriggerReason.LIGHT_SLEEP_DETECTED
-                    )
-                    break
+                try {
+                    runCatching { sensorManager.flush(this@SmartWakeService) }
+                    val tickNow = System.currentTimeMillis()
+                    if (tickNow >= config.targetEpochMillis) {
+                        saveLogAndTrigger(
+                            targetMs = config.targetEpochMillis,
+                            triggeredMs = tickNow,
+                            reason = WakeTriggerReason.HARD_DEADLINE_FAILSAFE
+                        )
+                        break
+                    }
+                    val lightSleepFound = classifier.evaluateEpoch(tickNow)
+                    if (lightSleepFound) {
+                        saveLogAndTrigger(
+                            targetMs = config.targetEpochMillis,
+                            triggeredMs = tickNow,
+                            reason = WakeTriggerReason.LIGHT_SLEEP_DETECTED
+                        )
+                        break
+                    }
+                } finally {
+                    if (tickLock.isHeld) tickLock.release()
                 }
             }
         }
@@ -215,9 +229,9 @@ class SmartWakeService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         isRunning.set(false)
+        hrJob?.cancel()
         epochJob?.cancel()
         if (::sensorManager.isInitialized) sensorManager.unregisterListener(this)
-        wakeLock?.let { if (it.isHeld) it.release() }
         scope.cancel()
         super.onDestroy()
     }

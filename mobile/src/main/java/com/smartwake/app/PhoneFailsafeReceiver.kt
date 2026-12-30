@@ -15,11 +15,21 @@ class PhoneFailsafeReceiver : BroadcastReceiver() {
         try {
             when (intent.action) {
                 Intent.ACTION_BOOT_COMPLETED,
-                Intent.ACTION_MY_PACKAGE_REPLACED,
-                Intent.ACTION_TIME_CHANGED,
-                Intent.ACTION_TIMEZONE_CHANGED -> {
+                Intent.ACTION_MY_PACKAGE_REPLACED -> {
                     PhoneStorage.loadSyncedConfig(context)?.let {
                         PhoneFailsafeScheduler.syncFromWatchConfig(context, it)
+                    }
+                }
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED -> {
+                    // Ignore noisy duplicate TIMEZONE_CHANGED broadcasts unless target time shifted.
+                    PhoneStorage.loadSyncedConfig(context)?.let { cfg ->
+                        if (cfg.enabled) {
+                            val now = System.currentTimeMillis()
+                            if (cfg.targetEpochMillis > now) {
+                                PhoneFailsafeScheduler.syncFromWatchConfig(context, cfg)
+                            }
+                        }
                     }
                 }
                 PhoneFailsafeScheduler.ACTION_PHONE_FAILSAFE -> {

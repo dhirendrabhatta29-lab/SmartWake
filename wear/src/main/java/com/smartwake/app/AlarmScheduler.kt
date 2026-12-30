@@ -16,7 +16,7 @@ object AlarmScheduler {
     private const val REQ_MONITOR = 1001
     private const val REQ_DEADLINE = 1002
     private const val REQ_SNOOZE = 1003
-    const val CALIBRATION_MINUTES = 15
+    const val CALIBRATION_MINUTES = 10
 
     fun computeNextTargetMillis(hour: Int, minute: Int, forceTomorrow: Boolean = false): Long {
         val now = Calendar.getInstance()

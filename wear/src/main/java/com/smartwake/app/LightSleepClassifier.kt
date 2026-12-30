@@ -28,6 +28,7 @@ class LightSleepClassifier(
     private var stillnessSeconds = 0
     private var maxStillnessSeconds = 0
     private var consecutiveLightEpochs = 0
+    private val recentActiveScores = ArrayDeque<Float>(4)
     private val history = mutableListOf<EpochSample>()
 
     fun snapshotHistory(): List<EpochSample> = synchronized(lock) { history.toList() }
@@ -172,6 +173,15 @@ class LightSleepClassifier(
             consecutiveLightEpochs = 0
         }
 
-        consecutiveLightEpochs >= sensitivity.requiredEpochs
+        recentActiveScores.addLast(combinedScore)
+        if (recentActiveScores.size > 4) {
+            recentActiveScores.removeFirst()
+        }
+        val elevatedInWindow = recentActiveScores.count { it >= 0.88f }
+
+        // Trigger on: strong single wake spike, required consecutive epochs, or sustained restlessness (2 of last 4 epochs)
+        combinedScore >= 1.35f ||
+            consecutiveLightEpochs >= sensitivity.requiredEpochs ||
+            elevatedInWindow >= 2
     }
 }
