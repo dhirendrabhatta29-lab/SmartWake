@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import com.smartwake.shared.AlarmConfig
 import java.util.Calendar
 
@@ -12,10 +13,12 @@ object AlarmScheduler {
     const val ACTION_START_MONITORING = "com.smartwake.app.ACTION_START_MONITORING"
     const val ACTION_HARD_DEADLINE = "com.smartwake.app.ACTION_HARD_DEADLINE"
     const val ACTION_SNOOZE_DEADLINE = "com.smartwake.app.ACTION_SNOOZE_DEADLINE"
+    const val ACTION_EPOCH_TICK = "com.smartwake.app.ACTION_EPOCH_TICK"
 
     private const val REQ_MONITOR = 1001
     private const val REQ_DEADLINE = 1002
     private const val REQ_SNOOZE = 1003
+    private const val REQ_EPOCH_TICK = 1004
     const val CALIBRATION_MINUTES = 10
 
     fun computeNextTargetMillis(hour: Int, minute: Int, forceTomorrow: Boolean = false): Long {
@@ -97,6 +100,27 @@ object AlarmScheduler {
         am.cancel(pendingIntent(context, ACTION_START_MONITORING, REQ_MONITOR))
         am.cancel(pendingIntent(context, ACTION_HARD_DEADLINE, REQ_DEADLINE))
         am.cancel(pendingIntent(context, ACTION_SNOOZE_DEADLINE, REQ_SNOOZE))
+        cancelEpochTick(context)
+    }
+
+    fun scheduleNextEpochTick(context: Context, delayMs: Long = 30_000L) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val pi = pendingIntent(context, ACTION_EPOCH_TICK, REQ_EPOCH_TICK)
+        val triggerAt = SystemClock.elapsedRealtime() + delayMs
+        runCatching {
+            if (canScheduleExact(context)) {
+                am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+            }
+        }.onFailure {
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi) }
+        }
+    }
+
+    fun cancelEpochTick(context: Context) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        am.cancel(pendingIntent(context, ACTION_EPOCH_TICK, REQ_EPOCH_TICK))
     }
 
     private fun pendingIntent(context: Context, action: String, reqCode: Int): PendingIntent {

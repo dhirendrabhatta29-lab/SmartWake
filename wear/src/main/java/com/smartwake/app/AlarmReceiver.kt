@@ -42,6 +42,16 @@ class AlarmReceiver : BroadcastReceiver() {
                     val svc = Intent(context, SmartWakeService::class.java)
                     runCatching { ContextCompat.startForegroundService(context, svc) }
                 }
+                AlarmScheduler.ACTION_EPOCH_TICK -> {
+                    if (SmartWakeService.isRunning.get()) {
+                        val tickIntent = Intent(context, SmartWakeService::class.java).apply {
+                            action = SmartWakeService.ACTION_EVALUATE_EPOCH
+                        }
+                        runCatching { ContextCompat.startForegroundService(context, tickIntent) }
+                    } else {
+                        AlarmScheduler.cancelEpochTick(context)
+                    }
+                }
                 AlarmScheduler.ACTION_HARD_DEADLINE -> {
                     if (SmartWakeService.isRunning.get()) {
                         val triggerIntent = Intent(context, SmartWakeService::class.java).apply {
